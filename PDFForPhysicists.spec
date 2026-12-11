@@ -5,8 +5,8 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 datas = [("models/weights.pth", "models"), ("models/image_resizer.pth", "models")]
 datas += [("pdfstudio/assets/logo.png", "pdfstudio/assets"),
           ("pdfstudio/assets/icon_small.png", "pdfstudio/assets")]
-binaries, hiddenimports = [], ["pdfstudio.ocr_worker"]
-for pkg in ("pix2tex", "x_transformers", "timm", "albumentations", "munch"):
+binaries, hiddenimports = [], ["pdfstudio.ocr_worker", "pdfstudio.ocr", "onnxruntime", "pyclipper", "shapely"]
+for pkg in ("pix2tex", "x_transformers", "timm", "albumentations", "munch", "rapidocr"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hiddenimports += h
 datas += collect_data_files("matplotlib", subdir="mpl-data")
@@ -14,6 +14,9 @@ datas += collect_data_files("matplotlib", subdir="mpl-data")
 # PyInstaller cannot see
 from PyInstaller.utils.hooks import collect_dynamic_libs
 binaries += collect_dynamic_libs("torchvision", destdir="torchvision")
+binaries += collect_dynamic_libs("onnxruntime")
+d, b, h = collect_all("onnxruntime")
+datas += d; binaries += b; hiddenimports += h
 import glob, os, torchvision
 binaries += [(f, "torchvision") for f in glob.glob(os.path.join(os.path.dirname(torchvision.__file__), "*.pyd"))]
 

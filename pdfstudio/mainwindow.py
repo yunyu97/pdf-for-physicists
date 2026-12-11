@@ -4,10 +4,11 @@ from __future__ import annotations
 import os
 
 import pymupdf
-from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QObject, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter,
                            QPixmap, QGuiApplication)
-from PySide6.QtWidgets import (QColorDialog, QDockWidget, QDoubleSpinBox, QFileDialog,
+from PySide6.QtWidgets import (QColorDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QHBoxLayout,
+                               QPushButton, QVBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QStackedWidget, QTabWidget, QToolBar, QToolButton,
                                QWidget, QSizePolicy, QSpinBox)
@@ -46,7 +47,28 @@ class MainWindow(QMainWindow):
         self.welcome.setAlignment(Qt.AlignCenter)
         self.welcome.setStyleSheet("background:#dcdcff;")
         self.stack.addWidget(self.welcome)
-        self.setCentralWidget(self.stack)
+        # yellow bar offered when a scanned PDF is opened
+        self.scan_bar = QWidget()
+        self.scan_bar.setStyleSheet("background:#fff3c4; border-bottom:1px solid #e6cf73;")
+        hb = QHBoxLayout(self.scan_bar)
+        hb.setContentsMargins(12, 6, 8, 6)
+        self.scan_label = QLabel()
+        hb.addWidget(self.scan_label, 1)
+        b1 = QPushButton("Recognize text")
+        b1.clicked.connect(lambda: self.ocr_pages(self._scan_pages()))
+        b2 = QPushButton("Not now")
+        b2.clicked.connect(self.scan_bar.hide)
+        hb.addWidget(b1)
+        hb.addWidget(b2)
+        self.scan_bar.hide()
+        central = QWidget()
+        cl = QVBoxLayout(central)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self.scan_bar)
+        cl.addWidget(self.stack, 1)
+        self.setCentralWidget(central)
+        self._ocr = None
 
         self._build_docks()
         self._build_actions()
@@ -114,6 +136,8 @@ class MainWindow(QMainWindow):
         self.a_save = self._act("&Save", self.save, QKeySequence.Save, icon="save")
         self.a_save_as = self._act("Save &As…", self.save_as, QKeySequence.SaveAs)
         self.a_append = self._act("Append PDF…", self.append_pdf)
+        self.a_ocr = self._act("Recognize text (OCR)…", self.ocr_dialog, "Ctrl+Shift+O",
+                               tip="Make scanned pages selectable and copyable")
         self.a_flatten = self._act("Flatten annotations into pages…", self.flatten)
         self.a_close = self._act("&Close", self.close_doc, QKeySequence.Close)
         self.a_quit = self._act("E&xit", self.close, QKeySequence.Quit)
@@ -164,7 +188,7 @@ class MainWindow(QMainWindow):
             self.tool_group.addAction(a)
             self.tool_actions[name] = a
 
-        self.doc_actions = [self.a_save, self.a_save_as, self.a_append, self.a_flatten, self.a_close,
+        self.doc_actions = [self.a_ocr, self.a_save, self.a_save_as, self.a_append, self.a_flatten, self.a_close,
                             self.a_copy, self.a_selall, self.a_find, self.a_zin, self.a_zout,
                             self.a_fitw, self.a_fitp, self.a_actual, self.a_rot_r, self.a_rot_l,
                             self.a_del_page, self.a_ins_blank, self.a_ins_pdf, self.a_pg_up,
@@ -210,6 +234,8 @@ class MainWindow(QMainWindow):
             t.addAction(a)
             if name in ("hand", "strikeout", "textbox", "eraser"):
                 t.addSeparator()
+        t.addSeparator()
+        t.addAction(self.a_ocr)
 
         p = mb.addMenu("&Pages")
         for a in (self.a_rot_r, self.a_rot_l, None, self.a_ins_blank, self.a_ins_pdf, self.a_del_page,
@@ -380,8 +406,122 @@ class MainWindow(QMainWindow):
                 self.view.set_zoom(2.2)
             self.view.goto_page(0)
             self._on_page(0)
+        QTimer.singleShot(300, self._check_scanned)
+
+    # ------------------------------------------------------------- OCR
+    def _scan_pages(self):
+        from .ocr import page_needs_ocr
+        return [p for p in range(self.doc.page_count) if page_needs_ocr(self.doc.page(p))]
+
+    def _check_scanned(self):
+        if not self.doc:
+            return
+        from .ocr import page_needs_ocr
+        sample = range(min(self.doc.page_count, 6))
+        scans = sum(1 for p in sample if page_needs_ocr(self.doc.page(p)))
+        if scans and scans >= len(sample) / 2:
+            self.scan_label.setText("<b>This PDF looks like a scan</b>: its text can't be selected or "
+                                    "copied. Recognize the text to make it selectable (offline).")
+            self.scan_bar.show()
+        else:
+            self.scan_bar.hide()
+
+    def ocr_dialog(self):
+        if not self.doc:
+            return
+        from PySide6.QtWidgets import QInputDialog
+        cur = self.view.current_page()
+        scans = self._scan_pages()
+        items = [f"This page ({cur + 1})",
+                 f"All scanned pages ({len(scans)} without text)",
+                 f"All pages ({self.doc.page_count})"]
+        choice, ok = QInputDialog.getItem(self, "Recognize text (OCR)",
+                                          "Add a selectable text layer to:", items,
+                                          1 if scans else 0, False)
+        if not ok:
+            return
+        pages = [cur] if choice == items[0] else scans if choice == items[1] else \
+            list(range(self.doc.page_count))
+        if not pages:
+            QMessageBox.information(self, APP, "Every page already has selectable text.")
+            return
+        self.ocr_pages(pages)
+
+    def ocr_pages(self, pages):
+        from PySide6.QtWidgets import QProgressDialog
+        from .ocr import OcrEngine, render_for_ocr
+        if not self.doc or not pages or self._ocr is not None:
+            return
+        self.scan_bar.hide()
+        if getattr(self, "_ocr_engine", None) is None:
+            self._ocr_engine = OcrEngine(self)
+        eng = self._ocr_engine
+        prog = QProgressDialog("Starting the text reader…", "Cancel", 0, len(pages), self)
+        prog.setWindowTitle("Recognize text")
+        prog.setMinimumDuration(0)
+        prog.setAutoReset(False)
+        prog.setAutoClose(False)
+        prog.setValue(0)
+        st = {"todo": list(pages), "done": 0, "words": 0, "pages": len(pages), "cancel": False}
+        doc = self.doc
+
+        def next_page():
+            if st["cancel"] or not st["todo"] or self.doc is not doc:
+                finish()
+                return
+            pno = st["todo"].pop(0)
+            prog.setLabelText(f"Reading page {pno + 1}  ({st['done'] + 1} of {st['pages']})…")
+            img, z = render_for_ocr(doc.page(pno))
+            eng.request(pno, img, z)
+
+        def page_done(pno, words, zoom):
+            from .ocr import add_text_layer
+            if self.doc is doc and not st["cancel"] and pno >= 0:
+                with doc.op("recognize text", [pno]):
+                    st["words"] += add_text_layer(doc.page(pno), words, zoom)
+                st["done"] += 1
+                prog.setValue(st["done"])
+            next_page()
+
+        def failed(msg):
+            st["cancel"] = True
+            finish()
+            low = " Close some programs to free memory, then try again." if "memory" in msg.lower() else ""
+            QMessageBox.warning(self, APP, f"Text recognition stopped: {msg}{low}")
+
+        def cancel():
+            if self._ocr is not None:
+                st["cancel"] = True
+                eng.stop()        # stop the current page right away
+                finish()
+
+        def finish():
+            if self._ocr is None:
+                return
+            self._ocr = None
+            eng.pageDone.disconnect(page_done)
+            eng.failed.disconnect(failed)
+            prog.canceled.disconnect(cancel)
+            prog.close()
+            n = st["done"]
+            if n:
+                self._flash(f"Recognized text on {n} page{'s' if n != 1 else ''} "
+                            f"({st['words']} words). It is now selectable and searchable; "
+                            "save to keep it.")
+
+        eng.pageDone.connect(page_done)
+        eng.failed.connect(failed)
+        prog.canceled.connect(cancel)
+        self._ocr = (None, eng, None, prog, st)
+        next_page()
 
     def _close_view(self):
+        self.scan_bar.hide()
+        if self._ocr is not None:
+            self._ocr[4]["cancel"] = True
+            self._ocr[1].stop()
+            self._ocr[3].close()
+            self._ocr = None
         if self.view:
             self.stack.removeWidget(self.view)
             self.view.deleteLater()
@@ -446,6 +586,8 @@ class MainWindow(QMainWindow):
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("state", self.saveState())
         self.latex.stop()
+        if getattr(self, "_ocr_engine", None) is not None:
+            self._ocr_engine.stop()
         e.accept()
 
     def dragEnterEvent(self, e):

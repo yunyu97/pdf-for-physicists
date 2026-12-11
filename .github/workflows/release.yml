@@ -60,7 +60,19 @@ jobs:
           p.kill()
           print("latex:", out)
           ok = ready.get("ready") and "frac" in out.get("latex", "") and "sqrt" in out.get("latex", "")
-          sys.exit(0 if ok else 1)
+          if not ok:
+              sys.exit(1)
+
+      - name: Self-test text recognition (OCR) in the built app
+        shell: python
+        run: |
+          import json, subprocess, sys
+          exe = r"dist\PDF For Physicists\PDF For Physicists.exe"
+          out = subprocess.run([exe, "--ocr-test", r"tests\scan_line.png"], capture_output=True,
+                               text=True, encoding="utf-8", timeout=600).stdout
+          print(out)
+          text = json.loads(out.strip().splitlines()[-1])["text"]
+          sys.exit(0 if "magnetic moment" in text else 1)
 
       - name: Build the installer
         shell: pwsh
@@ -75,7 +87,17 @@ jobs:
           $dir = "$env:RUNNER_TEMP\pfp"
           Start-Process installer\PDFForPhysicists-windows-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=""',"/DIR=""$dir""" -Wait
           if (-not (Test-Path "$dir\PDF For Physicists.exe")) { throw "install failed" }
+          # registered with Windows (Settings > Apps > Installed apps) with an uninstaller
+          $key = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq "PDF For Physicists" }
+          if (-not $key) { throw "not registered in Installed apps" }
+          $k = Get-ItemProperty $key.PSPath
+          "Installed apps entry: $($k.DisplayName) $($k.DisplayVersion) by $($k.Publisher), uninstall: $($k.UninstallString)"
+          if (-not $k.UninstallString) { throw "no uninstall command" }
           Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$dir\PDF For Physicists.exe") { throw "uninstall left files" }
+          $left = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq "PDF For Physicists" }
+          if ($left) { throw "uninstall left the Installed apps entry" }
 
       - uses: actions/upload-artifact@v4
         with:

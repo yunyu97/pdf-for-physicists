@@ -901,8 +901,10 @@ class DocView(QScrollArea):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(40, 110, 230, 70))
             pt = self.doc.text(pno)
+            from PySide6.QtGui import QPolygonF
             for r in pt.straight_rows(self.sel_chars):
-                p.drawRect(qr((r.x0, r.base - 0.82 * r.size, r.x1, r.base + 0.25 * r.size)))
+                q = r.band(-0.82 * r.size, 0.25 * r.size)
+                p.drawPolygon(QPolygonF([QPointF(v.x * z, v.y * z) for v in (q.ul, q.ur, q.lr, q.ll)]))
             for q in pt.vertical_quads(self.sel_chars):
                 p.drawRect(qr(q.rect))
 

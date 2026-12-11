@@ -3,7 +3,7 @@
 ; Needs the PyInstaller build in dist\PDF For Physicists first.
 
 #define AppName "PDF For Physicists"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define AppExe "PDF For Physicists.exe"
 #define ProgId "PDFForPhysicists.pdf"
 

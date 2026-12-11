@@ -72,3 +72,55 @@ def postprocess(s: str) -> str:
     return s
 
 
+
+
+# ------------------------------------------------------------- text OCR
+def text_worker_main():
+    """Text-recognition worker process (RapidOCR, no Qt).
+
+    Requests:  {"id": n, "image": "page.png"}
+    Replies:   {"id": n, "words": [[text, score, [[x, y] x4]], ...]}
+    """
+    out = sys.stdout
+    sys.stdout = sys.stderr
+    import logging
+
+    def send(obj):
+        out.write(json.dumps(obj) + "\n")
+        out.flush()
+
+    try:
+        logging.getLogger("RapidOCR").setLevel(logging.WARNING)
+        import numpy as np
+        from PIL import Image
+        from rapidocr import RapidOCR
+        engine = RapidOCR()
+    except BaseException as e:  # noqa: BLE001
+        send({"ready": False, "error": f"{type(e).__name__}: {e}"})
+        return
+    send({"ready": True})
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        req = {}
+        try:
+            req = json.loads(line)
+            img = np.array(Image.open(req["image"]).convert("RGB"))
+            r = engine(img, return_word_box=True)
+            words = []
+            if r is not None and getattr(r, "word_results", None):
+                for ln in r.word_results:
+                    for text, score, box in ln:
+                        words.append([text, float(score), [[float(x), float(y)] for x, y in box]])
+            elif r is not None and r.txts:
+                for text, score, box in zip(r.txts, r.scores, r.boxes):
+                    words.append([text, float(score), [[float(x), float(y)] for x, y in box]])
+            send({"id": req["id"], "words": words})
+        except BaseException as e:  # noqa: BLE001
+            send({"id": req.get("id"), "error": f"{type(e).__name__}: {e}"})
+        finally:
+            try:
+                os.remove(req.get("image", ""))
+            except OSError:
+                pass

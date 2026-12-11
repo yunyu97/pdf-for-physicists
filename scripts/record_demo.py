@@ -22,6 +22,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QToolBar
 FPS = 25
 W, H = 1920, 1080
 PDF, OUT, POSTER = sys.argv[1], sys.argv[2], sys.argv[3]
+SCAN = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "test_pdfs", "photocopy.pdf")
 
 QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 app = QApplication(sys.argv)
@@ -333,7 +334,7 @@ def main():
         return pt.chars[i], pt.chars[i + len(text) - 1]
 
     # ---------------------------------------------------------- title
-    card(rec, 3.4, [("PDF For Physicists", 64, True, "#1b1b2e"),
+    card(rec, 3.0, [("PDF For Physicists", 64, True, "#1b1b2e"),
                     ("A free Windows PDF reader that understands equations", 34, False, "#33335a")],
          fade_out=True)
 
@@ -341,7 +342,8 @@ def main():
     v.set_zoom(1.5)
     v.goto_page(pno, y_pt=40)
     rec.frame(3)
-    rec.say("Underlines that stay straight", "even through inline math like  g_V = ½ + 2 sin²θ_W")
+    rec.say("Underlines and highlights stay perfectly straight",
+            "Unlike most PDF readers, they don't zigzag around inline math like  g_V = ½ + 2 sin²θ_W")
     rec.pick_tool("underline")
     a, _ = span("where gV")
     _, b = span("rate is then")
@@ -352,14 +354,19 @@ def main():
     _, b = span("now given by")
     rec.move(rec.page_pt(pno, a.x0 + 1, (a.y0 + a.y1) / 2), 0.7)
     rec.drag(rec.page_pt(pno, b.x1 - 1, (b.y0 + b.y1) / 2), 2.0)
-    rec.hold(0.6)
     rec.hold(0.4)
+    rec.pick_tool("highlight", 0.5)
+    a, _ = span("We will also assess")
+    _, b = span("factor manifest.")
+    rec.move(rec.page_pt(pno, a.x0 + 1, (a.y0 + a.y1) / 2), 0.5)
+    rec.drag(rec.page_pt(pno, b.x1 - 1, (b.y0 + b.y1) / 2), 1.2)
+    rec.hold(0.3)
     # zoom in on the inline fraction to show it's one clean line
     g, _ = span("gV = 1")
     rec.poster_at = rec.frames + int(1.6 * FPS)
     rec.zoom_to(4.0, (pno, g.x0 + 40, g.y1), 1.0)
-    rec.hold(1.6)
-    rec.zoom_to(1.5, (pno, g.x0 + 40, g.y1), 0.8)
+    rec.hold(1.3)
+    rec.zoom_to(1.5, (pno, g.x0 + 40, g.y1), 0.7)
 
     # ---------------------------------------------------------- scene 2: LaTeX
     rec.say("Copy any equation as LaTeX", "click an equation; it is read on your PC, no internet needed")
@@ -390,7 +397,7 @@ def main():
     dlg.copy()
     copied = QGuiApplication.clipboard().text().replace("\n", " ")
     rec.say("Copied to the clipboard", copied if len(copied) < 80 else copied[:77] + "…")
-    rec.hold(2.2)
+    rec.hold(1.6)
 
     # ---------------------------------------------------------- scene 3: annotate
     rec.say("Draw and comment with mouse, touch or stylus")
@@ -425,7 +432,7 @@ def main():
                "Compare with the CONUS+ fit", win.tools.rgb("note"), win.tools.author)
     win.comments.refresh()
     rec.say("Every note is listed in the Comments panel")
-    rec.hold(2.4)
+    rec.hold(1.6)
 
     # ---------------------------------------------------------- scene 4: edit
     rec.say("Edit the PDF's own text", "in the document's original font")
@@ -475,12 +482,46 @@ def main():
     rec.move(QPointF(back_btn.mapTo(win, back_btn.rect().center())), 0.7)
     rec.click()
     v.back() if v.back_stack else None
-    rec.hold(1.0)
+    rec.hold(0.8)
+
+    # ---------------------------------------------------------- scene 6: scans
+    rec.say("Scanned photocopy? Make its text copyable", "offline text recognition (English and Chinese)")
+    doc.dirty = False
+    win.open(SCAN)
+    for _ in range(20):
+        app.processEvents()
+    win._check_scanned()
+    v = win.view
+    doc = win.doc
+    v.set_zoom(1.5)
+    v.goto_page(2, y_pt=250)
+    rec.hold(1.4)                      # the yellow "looks like a scan" bar
+    win.ocr_pages([2])
+    shown = 0
+    while win._ocr is not None:
+        if shown < int(1.2 * FPS):
+            rec.frame()
+            shown += 1
+        else:
+            app.processEvents()
+            time.sleep(0.03)
+    rec.frame(3)
+    pt2 = doc.text(2)
+    s2 = "".join(c.c for c in pt2.chars)
+    i = s2.find("A standard example")
+    j = s2.find("suppressed in", i) + len("suppressed in") - 1
+    a, b = pt2.chars[i], pt2.chars[j]
+    win._set_tool("select")
+    rec.move(QPointF(rec.page_pt(2, a.x0 + 1, (a.y0 + a.y1) / 2)), 0.6)
+    rec.drag(rec.page_pt(2, b.x1 - 1, (b.y0 + b.y1) / 2), 1.0)
+    v.copy()
+    rec.say("Copied from the scan", QGuiApplication.clipboard().text()[:70])
+    rec.hold(1.8)
     rec.hide_caption()
     rec.hold(0.3)
 
     # ---------------------------------------------------------- end
-    card(rec, 4.2, [("PDF For Physicists", 60, True, "#1b1b2e"),
+    card(rec, 3.6, [("PDF For Physicists", 60, True, "#1b1b2e"),
                     ("Free for Windows  ·  yunyu97.github.io", 34, False, "#33335a"),
                     ("Demo paper: Y. Li, G. Herrera, P. Huber, JHEP 11 (2025) 022 (CC BY 4.0)",
                      22, False, "#55557a")], fade_out=True)

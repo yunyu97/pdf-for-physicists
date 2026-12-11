@@ -1,6 +1,8 @@
 # PDF For Physicists (物理友好)
 
-A Windows PDF reader for papers and notes. You can mark up, comment and draw on PDFs (mouse, touchscreen or stylus), edit the PDF's text and pages, and **copy any equation as LaTeX**.
+A Windows PDF reader for papers and notes. You can mark up, comment and draw on PDFs (mouse, touchscreen or stylus), edit the PDF's text and pages, **copy any equation as LaTeX**, and **make scanned photocopies copyable** with offline text recognition.
+
+Underlines and highlights stay **perfectly straight lines**. Most PDF readers draw them glyph by glyph, so they zigzag around sub- and superscripts and inline fractions.
 
 Everything you add is saved as standard PDF annotations, so Acrobat, Edge, Chrome and other readers show it too.
 
@@ -40,6 +42,14 @@ Underline, highlight and strike-out don't follow individual characters. For each
 - Display equations get one line at their main math baseline, which also lines up with their equation number.
 
 The result is saved as a normal Underline annotation, so it stays straight in other PDF readers too.
+
+## Scanned PDFs: Recognize text (OCR)
+
+When you open a scan or photocopy, a yellow bar offers to make its text selectable. You can also use **Tools → Recognize text (OCR)…** (Ctrl+Shift+O) and choose this page, all scanned pages, or every page.
+
+[RapidOCR](https://github.com/RapidAI/RapidOCR) (PP-OCR models, English and Chinese) reads the page offline, in a separate worker process, so the window never freezes. Each recognized word is written as invisible text exactly over the printed word, following any tilt of the scan. You can then select, copy, search, underline and highlight it. On a tilted scan, the straight line runs parallel to the tilted text. Save the file to keep the text layer, which other PDF readers can use too. Each page is one undo step.
+
+A text-dense page takes about 10 s on a laptop CPU. Recognizing printed math gives plain text such as `sin2 θw`; use **Equation → LaTeX** for formulas.
 
 ## Equation → LaTeX
 
@@ -85,6 +95,7 @@ PDF For Physicists is released under the **GNU AGPL-3.0** (see `LICENSE`), becau
 | [pix2tex / LaTeX-OCR](https://github.com/lukas-blecher/LaTeX-OCR) | equation reading and model weights | MIT |
 | [PySide6](https://doc.qt.io/qtforpython/) | user interface | LGPL-3.0 |
 | PyTorch | runs the equation model | BSD |
+| [RapidOCR](https://github.com/RapidAI/RapidOCR) + ONNX Runtime | text recognition for scans (PP-OCR models) | Apache-2.0 / MIT |
 | matplotlib | LaTeX preview | PSF-style |
 
 The demo paper is Y. Li, G. Herrera and P. Huber, *New physics versus quenching factors in Coherent Neutrino Scattering*, JHEP 11 (2025) 022, used under CC BY 4.0.

@@ -4,3 +4,5 @@ matplotlib>=3.8
 # Equation -> LaTeX (local, offline). Install CPU PyTorch first:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 pix2tex>=0.1.2
+rapidocr>=3.0
+onnxruntime>=1.18

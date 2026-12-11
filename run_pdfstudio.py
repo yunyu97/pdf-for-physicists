@@ -7,6 +7,22 @@ import sys
 
 
 def main():
+    if "--ocr-test" in sys.argv:
+        # self-test of text recognition, used by the release build:
+        #   PDF For Physicists.exe --ocr-test image.png   -> prints the text
+        import json
+        import numpy as np
+        from PIL import Image
+        from rapidocr import RapidOCR
+        img = np.array(Image.open(sys.argv[sys.argv.index("--ocr-test") + 1]).convert("RGB"))
+        r = RapidOCR()(img, return_word_box=True)
+        sys.stdout.write(json.dumps({"text": " ".join(r.txts or [])}) + "\n")
+        sys.stdout.flush()
+        return
+    if "--ocr-text-worker" in sys.argv:
+        from pdfstudio.ocr_worker import text_worker_main  # no Qt in the worker
+        text_worker_main()
+        return
     if "--ocr-worker" in sys.argv:
         from pdfstudio.ocr_worker import ocr_worker_main  # no Qt in the worker
         ocr_worker_main()

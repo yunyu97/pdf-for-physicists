@@ -63,6 +63,7 @@ class Char:
     line: int          # global line id
     horizontal: bool
     idx: int = 0
+    tilt: float = 0.0  # text direction dy/dx (0 for normal PDFs; skewed OCR text layers)
 
     @property
     def cx(self):
@@ -134,9 +135,22 @@ class Row:
     base: float        # baseline y of the plain text
     size: float        # font size of the plain text
     anchored: bool     # True if the baseline came from plain text
+    slope: float = 0.0  # baseline tilt (dy/dx); non-zero only for skewed scans
 
     def underline_y(self):
         return self.base + 0.13 * self.size
+
+    def band(self, top_off, bot_off) -> pymupdf.Quad:
+        """Quad from baseline+top_off to baseline+bot_off along the row,
+        following the baseline tilt (a parallelogram for skewed scans)."""
+        xc = (self.x0 + self.x1) / 2
+
+        def y(x, off):
+            return self.base + self.slope * (x - xc) + off
+        return pymupdf.Quad(pymupdf.Point(self.x0, y(self.x0, top_off)),
+                            pymupdf.Point(self.x1, y(self.x1, top_off)),
+                            pymupdf.Point(self.x0, y(self.x0, bot_off)),
+                            pymupdf.Point(self.x1, y(self.x1, bot_off)))
 
 
 @dataclass
@@ -162,14 +176,15 @@ class PageText:
             if b.get("type", 0) != 0:
                 continue
             for ln in b["lines"]:
-                horiz = abs(ln["dir"][1]) < 1e-3 and ln["dir"][0] > 0
+                horiz = abs(ln["dir"][1]) < 0.05 and ln["dir"][0] > 0  # up to ~3° of scan skew
                 for s in ln["spans"]:
                     mathy = fonts.is_mathy_font(s["font"])
                     for ch in s["chars"]:
                         x0, y0, x1, y1 = ch["bbox"]
                         c = Char(ch["c"], x0, y0, x1, y1, ch["origin"][0], ch["origin"][1],
                                  s["font"], s["size"], s["color"], s["flags"], mathy,
-                                 bno, line_id, horiz, len(self.chars))
+                                 bno, line_id, horiz, len(self.chars),
+                                 ln["dir"][1] / ln["dir"][0] if ln["dir"][0] else 0.0)
                         self.chars.append(c)
                         self.lines[line_id].append(c)
                 line_id += 1
@@ -510,6 +525,21 @@ class PageText:
                 else:
                     best.x0, best.x1 = min(best.x0, r.x0), max(best.x1, r.x1)
             out = keep
+        # Skewed scans: rows follow the text direction recorded in the OCR
+        # layer, so the line stays parallel to the tilted text. Normal PDFs
+        # have direction exactly (1, 0), so their rows stay flat.
+        plain = [c for c in horiz if c.c.strip() and not c.math and c.tilt]
+        for r in out:
+            near = [c for c in plain if r.x0 - 1 <= c.ox <= r.x1 + 1
+                    and abs(c.oy - r.base) < 0.8 * r.size]
+            if len(near) >= 3:
+                tilts = sorted(c.tilt for c in near)
+                slope = tilts[len(tilts) // 2]
+                if 0.0005 < abs(slope) < 0.06:
+                    mx = sum(c.ox for c in near) / len(near)
+                    my = sum(c.oy for c in near) / len(near)
+                    r.slope = slope
+                    r.base = my + slope * ((r.x0 + r.x1) / 2 - mx)
         out.sort(key=lambda r: (r.base, r.x0))
         return out
 

@@ -47,7 +47,7 @@ def markup_quads(doc: PdfDoc, pno: int, kind: str, sel: list[Char]):
         else:
             top = r.base - 0.80 * s
             bot = r.base + 0.24 * s
-        quads.append(pymupdf.Rect(r.x0, top, r.x1, bot).quad)
+        quads.append(r.band(top - r.base, bot - r.base))
     quads += pt.vertical_quads(sel)
     return quads
 
