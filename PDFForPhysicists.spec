@@ -18,7 +18,8 @@ binaries += collect_dynamic_libs("onnxruntime")
 d, b, h = collect_all("onnxruntime")
 datas += d; binaries += b; hiddenimports += h
 import glob, os, torchvision
-binaries += [(f, "torchvision") for f in glob.glob(os.path.join(os.path.dirname(torchvision.__file__), "*.pyd"))]
+_tv = os.path.dirname(torchvision.__file__)
+binaries += [(f, "torchvision") for pat in ("*.pyd", "*.so", "*.so.*") for f in glob.glob(os.path.join(_tv, pat))]
 
 a = Analysis(
     ["run_pdfstudio.py"],
