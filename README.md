@@ -74,7 +74,7 @@ To build the app and the installer, install [Inno Setup 6](https://jrsoftware.or
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ```
 
-The installer is written to `installer\PDFForPhysicists-windows-setup.exe`. `scripts\record_demo.py` records the demo video by driving the real app.
+The installer is written to `installer\PDFForPhysicists-windows-setup.exe`. Releases are built in the cloud by `.github/workflows/release.yml`, which uses the pinned versions in `requirements-lock.txt`, self-tests the equation reader, and test-installs the installer before attaching it to the release. `scripts\record_demo.py` records the demo video by driving the real app.
 
 ## License and credits
 

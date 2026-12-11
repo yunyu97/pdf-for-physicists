@@ -1,0 +1,95 @@
+# Builds the PDF For Physicists Windows installer, self-tests the built app's
+# equation reader, and attaches the installer to the GitHub release.
+#   Run from the Actions tab (or `gh workflow run release.yml -f tag=v1.0.0`),
+#   or push a version tag:  git tag v1.0.1 && git push origin v1.0.1
+name: Build Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the installer to (leave empty to build only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install the exact package versions the app was tested with
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Download the equation model (pix2tex, MIT)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force models | Out-Null
+          foreach ($f in "weights.pth", "image_resizer.pth") {
+            curl.exe -fsSL -o "models/$f" "https://github.com/lukas-blecher/LaTeX-OCR/releases/download/v0.0.1/$f"
+          }
+          Get-ChildItem models
+
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm --clean PDFForPhysicists.spec
+
+      - name: Self-test the equation reader in the built app
+        shell: python
+        run: |
+          import json, subprocess, sys
+          exe = r"dist\PDF For Physicists\PDF For Physicists.exe"
+          p = subprocess.Popen([exe, "--ocr-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               text=True, encoding="utf-8")
+          ready = json.loads(p.stdout.readline())
+          print("ready:", ready)
+          p.stdin.write(json.dumps({"id": 1, "image": r"tests\eq_2_15.png"}) + "\n")
+          p.stdin.flush()
+          out = json.loads(p.stdout.readline())
+          p.kill()
+          print("latex:", out)
+          ok = ready.get("ready") and "frac" in out.get("latex", "") and "sqrt" in out.get("latex", "")
+          sys.exit(0 if ok else 1)
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\installer.iss
+          Get-ChildItem installer
+
+      - name: Test install and uninstall
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\pfp"
+          Start-Process installer\PDFForPhysicists-windows-setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=""',"/DIR=""$dir""" -Wait
+          if (-not (Test-Path "$dir\PDF For Physicists.exe")) { throw "install failed" }
+          Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFForPhysicists-windows-setup
+          path: installer/PDFForPhysicists-windows-setup.exe
+          retention-days: 7
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = if ("${{ inputs.tag }}") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag --title "PDF For Physicists $($tag.TrimStart('v'))" --generate-notes }
+          gh release upload $tag installer/PDFForPhysicists-windows-setup.exe --clobber
