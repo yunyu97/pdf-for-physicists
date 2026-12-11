@@ -1,0 +1,11 @@
+.venv/
+build/
+dist/
+installer/
+tools/
+__pycache__/
+*.pyc
+*.log
+models/*.pth
+test_pdfs/
+demo/

@@ -1,0 +1,6 @@
+PySide6>=6.7
+pymupdf>=1.24
+matplotlib>=3.8
+# Equation -> LaTeX (local, offline). Install CPU PyTorch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+pix2tex>=0.1.2

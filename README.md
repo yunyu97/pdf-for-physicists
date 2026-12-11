@@ -1,0 +1,92 @@
+# PDF For Physicists (物理友好)
+
+A Windows PDF reader for papers and notes. You can mark up, comment and draw on PDFs (mouse, touchscreen or stylus), edit the PDF's text and pages, and **copy any equation as LaTeX**.
+
+Everything you add is saved as standard PDF annotations, so Acrobat, Edge, Chrome and other readers show it too.
+
+**Download (Windows 10/11, 64-bit):** [PDFForPhysicists-windows-setup.exe](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-windows-setup.exe). It installs for your user only, with no administrator rights needed. A one-minute demo is on [yunyu97.github.io](https://yunyu97.github.io).
+
+Windows may show "Windows protected your PC" because the installer isn't code-signed. Click **More info → Run anyway**.
+
+Open a file with **Ctrl+O**, by dropping a PDF onto the window, or with right-click → **Open with → PDF For Physicists**.
+
+## Tools
+
+| Tool | Key | What it does |
+|---|---|---|
+| Select | V | Select text (Ctrl+C copies). Click an annotation to select it, drag to move it, **Delete** removes it, double-click edits its comment |
+| Hand | Space (hold) | Pan. The middle mouse button also pans |
+| Highlight / Underline / Strike | H / U / K | Drag across text, or click a single word |
+| Note | N | Sticky-note comment |
+| Text | T | Text box (drag a box, or click) |
+| Pen / Marker | P / M | Freehand drawing. A stylus uses pressure; the stylus's eraser end erases |
+| Line / Arrow / Rect / Ellipse | L / A / R / O | Shapes. Hold Shift to snap to 45° or draw a square/circle |
+| Eraser | E | Drag over drawings and shapes to remove them |
+| Equation→LaTeX | X | Hover to see the detected equation, click to convert it, or drag a box around any formula |
+| Edit text | Y | Click a line of the PDF's text to retype it |
+
+The Color and Width controls apply to the current tool, and each tool remembers its own settings. Right-clicking the page gives Copy, Highlight, Underline, Strike out, Copy equation as LaTeX, and Add comment.
+
+**Links**: click a link with the Select or Hand tool, or Ctrl+click it with any tool. Web links open in your default browser. Links inside the document (citations, equation and section references, contents) jump to their target, which flashes briefly. **Alt+←** / **Alt+→**, the toolbar arrows, or the mouse's side buttons take you back and forward. Links to other PDFs or files ask first, and links that would run a program are blocked.
+
+**Pages** (menu, or right-click a thumbnail): rotate, insert a blank page, insert pages from another PDF, delete, and move up or down. **File → Append PDF** merges another file onto the end. **File → Flatten** burns all annotations permanently into the pages.
+
+## Straight underlines over equations
+
+Underline, highlight and strike-out don't follow individual characters. For each visual row of the selection, the app finds the **baseline of the plain text** and draws one straight line across the whole row:
+
+- Plain text means characters in a text font at the row's body size. Math fonts (CMMI, CMSY, CMEX, …) are excluded, and so are sub- and superscripts, fraction parts, sum limits and big operators.
+- Pieces of inline math that MuPDF splits onto their own lines, such as numerators and limits, are attached to the row they sit in. They never start a new row.
+- Display equations get one line at their main math baseline, which also lines up with their equation number.
+
+The result is saved as a normal Underline annotation, so it stays straight in other PDF readers too.
+
+## Equation → LaTeX
+
+This uses [pix2tex](https://github.com/lukas-blecher/LaTeX-OCR) and runs **locally and offline** on the CPU. The model (about 120 MB in `models/`) runs in a separate worker process that starts the first time you convert an equation. Startup takes a few seconds, and each equation then takes about 1–15 seconds depending on its length. Long inline formulas are the weak spot: if the first reading is off, **Try again** re-reads it at another resolution, or you can fix the LaTeX by hand while watching the preview.
+
+The dialog shows the original crop next to a rendered preview of the LaTeX, so you can check and fix the result before copying. You can copy it as `$…$`, `\[…\]`, an `equation` environment, `$$…$$`, or bare LaTeX.
+
+## Limits
+
+- **Editing text** replaces one line in place, in the document's own font when that font has every character you typed (otherwise in a close standard font). Paragraphs do not reflow.
+- **Inserting pages** clears the undo history. MuPDF can't record page insertions in its undo journal; every other change can be undone.
+- Password-protected PDFs are not supported yet.
+- The equation reader needs about 1 GB of free memory while it runs.
+
+## Build from source
+
+To run from source, double-click `PDF For Physicists.bat` or run `.venv\Scripts\python run_pdfstudio.py paper.pdf`.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\pip install -r requirements.txt pyinstaller
+mkdir models
+curl.exe -L -o models\weights.pth https://github.com/lukas-blecher/LaTeX-OCR/releases/download/v0.0.1/weights.pth
+curl.exe -L -o models\image_resizer.pth https://github.com/lukas-blecher/LaTeX-OCR/releases/download/v0.0.1/image_resizer.pth
+```
+
+To build the app and the installer, install [Inno Setup 6](https://jrsoftware.org/isinfo.php), then run:
+
+```powershell
+.venv\Scripts\pyinstaller PDFForPhysicists.spec --noconfirm
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
+```
+
+The installer is written to `installer\PDFForPhysicists-windows-setup.exe`. `scripts\record_demo.py` records the demo video by driving the real app.
+
+## License and credits
+
+PDF For Physicists is released under the **GNU AGPL-3.0** (see `LICENSE`), because it is built on [PyMuPDF](https://pymupdf.readthedocs.io) (AGPL-3.0).
+
+| Component | Role | License |
+|---|---|---|
+| [pix2tex / LaTeX-OCR](https://github.com/lukas-blecher/LaTeX-OCR) | equation reading and model weights | MIT |
+| [PySide6](https://doc.qt.io/qtforpython/) | user interface | LGPL-3.0 |
+| PyTorch | runs the equation model | BSD |
+| matplotlib | LaTeX preview | PSF-style |
+
+The demo paper is Y. Li, G. Herrera and P. Huber, *New physics versus quenching factors in Coherent Neutrino Scattering*, JHEP 11 (2025) 022, used under CC BY 4.0.
+
+The PDF For Physicists name and logo are © 2026 yunyu97.
