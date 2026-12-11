@@ -42,7 +42,37 @@ def main():
     from pdfstudio.mainwindow import MainWindow
     w = MainWindow()
     w.show()
-    files = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if "--smoke-test" in sys.argv:
+        # used by the release build: open a PDF in the real window, check the
+        # basics, print a JSON report and exit (non-zero on failure)
+        import json
+        from PySide6.QtCore import QTimer
+        pdf = sys.argv[sys.argv.index("--smoke-test") + 1]
+
+        def report():
+            rep = {"platform": app.platformName()}
+            try:
+                w.open(pdf)
+                app.processEvents()
+                d = w.doc
+                pt = d.text(0)
+                rows = pt.straight_rows(pt.chars)
+                w.view.pages[0].grab()            # really renders the page
+                rep.update(pages=d.page_count, title=w.windowTitle(), chars=len(pt.chars),
+                           rows=len(rows), links=len(w.view.links_on(0)))
+                ok = d.page_count > 0 and len(pt.chars) > 100 and len(rows) > 5
+            except Exception as e:  # noqa: BLE001
+                rep["error"] = f"{type(e).__name__}: {e}"
+                ok = False
+            rep["ok"] = ok
+            sys.stdout.write(json.dumps(rep) + "\n")
+            sys.stdout.flush()
+            if w.doc:
+                w.doc.dirty = False
+            app.exit(0 if ok else 1)
+        QTimer.singleShot(200, report)
+        sys.exit(app.exec())
+    files = [a for a in sys.argv[1:] if not a.startswith("-") and a.lower().endswith(".pdf")]
     if files:
         w.open(files[0])
     sys.exit(app.exec())

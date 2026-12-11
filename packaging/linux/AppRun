@@ -1,0 +1,33 @@
+#!/bin/sh
+# AppImage entry point for PDF For Physicists.
+#   PDFForPhysicists-linux-x86_64.AppImage [file.pdf]
+#   PDFForPhysicists-linux-x86_64.AppImage --install     add to the app menu and "Open with"
+#   PDFForPhysicists-linux-x86_64.AppImage --uninstall   remove them again
+HERE="$(dirname "$(readlink -f "$0")")"
+APP="$HERE/usr/lib/pdf-for-physicists/PDF For Physicists"
+export LD_LIBRARY_PATH="$HERE/usr/lib/extra${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+DESKTOP="$DATA/applications/pdf-for-physicists.desktop"
+ICON="$DATA/icons/hicolor/256x256/apps/pdf-for-physicists.png"
+
+case "$1" in
+  --install)
+    if [ -z "$APPIMAGE" ]; then echo "Run --install from the AppImage file." >&2; exit 1; fi
+    mkdir -p "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
+    cp "$HERE/pdf-for-physicists.png" "$ICON"
+    sed "s|^Exec=.*|Exec=\"$APPIMAGE\" %f|" "$HERE/pdf-for-physicists.desktop" > "$DESKTOP"
+    chmod +x "$DESKTOP"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" >/dev/null 2>&1
+    command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$DATA/icons/hicolor" >/dev/null 2>&1
+    echo "PDF For Physicists is now in your app menu and in \"Open with\" for PDFs."
+    echo "Keep the AppImage where it is: $APPIMAGE"
+    exit 0 ;;
+  --uninstall)
+    rm -f "$DESKTOP" "$ICON"
+    command -v update-desktop-database >/dev/null && update-desktop-database "$DATA/applications" >/dev/null 2>&1
+    echo "Removed the menu entry. Delete the AppImage file to remove the app itself."
+    echo "(Settings are in ~/.config/PdfStudio; delete that folder too if you like.)"
+    exit 0 ;;
+esac
+exec "$APP" "$@"

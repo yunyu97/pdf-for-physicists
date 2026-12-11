@@ -1,8 +1,8 @@
-# Builds the PDF For Physicists Windows installer, self-tests the built app's
-# equation reader, and attaches the installer to the GitHub release.
+# Builds PDF For Physicists for Windows (installer) and Linux (AppImage),
+# self-tests each built app, and attaches both to the GitHub release.
 #   Run from the Actions tab (or `gh workflow run release.yml -f tag=v1.0.0`),
 #   or push a version tag:  git tag v1.0.1 && git push origin v1.0.1
-name: Build Windows installer
+name: Build and release
 
 on:
   push:
@@ -13,12 +13,18 @@ on:
         description: "Release tag to attach the installer to (leave empty to build only)"
         required: false
         default: ""
+      platforms:
+        description: "Which builds to run"
+        type: choice
+        options: [all, windows, linux]
+        default: all
 
 permissions:
   contents: write
 
 jobs:
   windows:
+    if: github.event_name == 'push' || inputs.platforms != 'linux'
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -115,3 +121,104 @@ jobs:
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --title "PDF For Physicists $($tag.TrimStart('v'))" --generate-notes }
           gh release upload $tag installer/PDFForPhysicists-windows-setup.exe --clobber
+
+  linux:
+    if: github.event_name == 'push' || inputs.platforms != 'windows'
+    # Ubuntu 22.04 (glibc 2.35): the AppImage runs on that and anything newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: System libraries (Qt's X11 plugin, a virtual display for tests)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
+            libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \
+            libegl1 libgl1 libfontconfig1 libdbus-1-3 xvfb xauth file
+
+      - name: Install the exact package versions the app was tested with
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-lock.txt --extra-index-url https://download.pytorch.org/whl/cpu
+
+      - name: Download the equation model (pix2tex, MIT)
+        run: |
+          mkdir -p models
+          for f in weights.pth image_resizer.pth; do
+            curl -fsSL -o "models/$f" "https://github.com/lukas-blecher/LaTeX-OCR/releases/download/v0.0.1/$f"
+          done
+          ls -la models
+
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm --clean PDFForPhysicists.spec
+
+      - name: Self-test equation reading and text recognition in the built app
+        shell: python
+        run: |
+          import json, subprocess, sys
+          exe = "dist/PDF For Physicists/PDF For Physicists"
+          p = subprocess.Popen([exe, "--ocr-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               text=True, encoding="utf-8")
+          print("ready:", p.stdout.readline().strip())
+          p.stdin.write(json.dumps({"id": 1, "image": "tests/eq_2_15.png"}) + "\n"); p.stdin.flush()
+          out = json.loads(p.stdout.readline()); p.kill()
+          print("latex:", out)
+          if "frac" not in out.get("latex", "") or "sqrt" not in out.get("latex", ""):
+              sys.exit(1)
+          r = subprocess.run([exe, "--ocr-test", "tests/scan_line.png"], capture_output=True,
+                             text=True, encoding="utf-8", timeout=600)
+          print(r.stdout[-400:], r.stderr[-800:])
+          if "magnetic moment" not in json.loads(r.stdout.strip().splitlines()[-1])["text"]:
+              sys.exit(1)
+
+      - name: Make the AppImage
+        run: |
+          set -e
+          A=AppDir
+          mkdir -p $A/usr/lib/extra
+          cp -r "dist/PDF For Physicists" $A/usr/lib/pdf-for-physicists
+          # Qt 6.5+ needs libxcb-cursor, which some desktops don't install by default
+          cp -L /usr/lib/x86_64-linux-gnu/libxcb-cursor.so.0 $A/usr/lib/extra/
+          cp packaging/linux/AppRun $A/AppRun && chmod +x $A/AppRun
+          cp packaging/linux/pdf-for-physicists.desktop packaging/linux/pdf-for-physicists.png $A/
+          ln -s pdf-for-physicists.png $A/.DirIcon
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run $A PDFForPhysicists-linux-x86_64.AppImage
+          ls -la *.AppImage
+          file PDFForPhysicists-linux-x86_64.AppImage
+
+      - name: Test the AppImage (opens a PDF in the real window on a virtual X display)
+        run: |
+          set -e
+          chmod +x PDFForPhysicists-linux-x86_64.AppImage
+          QT_QPA_PLATFORM=xcb xvfb-run -a ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run \
+            --smoke-test tests/sample_page.pdf | tee smoke.json
+          grep -q '"ok": true' smoke.json
+          grep -q '"platform": "xcb"' smoke.json
+          ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run --ocr-test tests/scan_line.png | tail -1 | grep -q "magnetic moment"
+          # menu entry install / uninstall
+          APPIMAGE="$PWD/PDFForPhysicists-linux-x86_64.AppImage" ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run --install
+          grep -q "MimeType=application/pdf" ~/.local/share/applications/pdf-for-physicists.desktop
+          ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run --uninstall
+          test ! -e ~/.local/share/applications/pdf-for-physicists.desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PDFForPhysicists-linux-x86_64
+          path: PDFForPhysicists-linux-x86_64.AppImage
+          retention-days: 7
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag }}"; [ -z "$tag" ] && tag="${{ github.ref_name }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "PDF For Physicists ${tag#v}" --generate-notes
+          gh release upload "$tag" PDFForPhysicists-linux-x86_64.AppImage --clobber

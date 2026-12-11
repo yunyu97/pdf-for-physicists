@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PDF For Physicists
+GenericName=PDF Reader
+Comment=PDF reader with straight underlines through math, equation to LaTeX, and OCR for scans
+Exec=pdf-for-physicists %f
+Icon=pdf-for-physicists
+Categories=Office;Viewer;Education;Science;
+MimeType=application/pdf;
+Terminal=false
+StartupWMClass=PDF For Physicists
