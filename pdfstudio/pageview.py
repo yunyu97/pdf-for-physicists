@@ -200,10 +200,11 @@ class DocView(QScrollArea):
         self._links: dict[int, list] = {}
         self._link_press = None
         self._hover_link = None
-        self.back_stack: list[tuple[int, float]] = []
-        self.fwd_stack: list[tuple[int, float]] = []
+        # history entries: (page, y at the top of the view, place to mark or None)
+        self.back_stack: list[tuple] = []
+        self.fwd_stack: list[tuple] = []
         self.flash = None
-        self._flash_timer = QTimer(self, singleShot=True, interval=1400, timeout=self._end_flash)
+        self._flash_timer = QTimer(self, singleShot=True, interval=2500, timeout=self._end_flash)
 
         self.verticalScrollBar().valueChanged.connect(self._on_scroll)
         doc.changed.connect(self.on_doc_changed)
@@ -222,7 +223,7 @@ class DocView(QScrollArea):
     def on_doc_changed(self, pages):
         self._links.clear()
         if pages is None:
-            if any(p >= self.doc.page_count for p, _ in self.back_stack + self.fwd_stack):
+            if any(e[0] >= self.doc.page_count for e in self.back_stack + self.fwd_stack):
                 self.back_stack.clear()
                 self.fwd_stack.clear()
                 self.historyChanged.emit()
@@ -329,30 +330,48 @@ class DocView(QScrollArea):
         w = self.pages[max(0, min(pno, len(self.pages) - 1))]
         self.verticalScrollBar().setValue(int(w.y() + y_pt * self.zoom))
 
-    def jump(self, pno, y_pt=None):
-        """Go to a place in the document, remembering where we were."""
+    def jump(self, pno, y_pt=None, mark=None):
+        """Go to a place in the document, remembering where we were.
+
+        mark: (page, y) of what you were reading (e.g. the citation you
+        clicked); going Back returns there and marks it briefly.
+        """
         if not self.pages:
             return
         pno = max(0, min(pno, len(self.pages) - 1))
-        self.back_stack.append(self.position())
+        here = self.position()
+        self.back_stack.append((here[0], here[1], mark))
         del self.back_stack[:-100]
         self.fwd_stack.clear()
         self.goto_page(pno, y_pt=y_pt)
-        self.flash = (pno, y_pt)
-        self._flash_timer.start()
-        self.pages[pno].update()
+        self._flash_at(pno, y_pt)
         self.historyChanged.emit()
+
+    def _flash_at(self, pno, y_pt):
+        if 0 <= pno < len(self.pages):
+            old = self.flash
+            self.flash = (pno, y_pt)
+            self._flash_timer.start()
+            self.pages[pno].update()
+            if old and old[0] != pno and old[0] < len(self.pages):
+                self.pages[old[0]].update()
 
     def back(self):
         if self.back_stack:
-            self.fwd_stack.append(self.position())
-            self._show_position(*self.back_stack.pop())
+            pno, y, mark = self.back_stack.pop()
+            here = self.position()
+            self.fwd_stack.append((here[0], here[1], None))
+            self._show_position(pno, y)
+            if mark:
+                self._flash_at(*mark)
             self.historyChanged.emit()
 
     def forward(self):
         if self.fwd_stack:
-            self.back_stack.append(self.position())
-            self._show_position(*self.fwd_stack.pop())
+            pno, y, mark = self.fwd_stack.pop()
+            here = self.position()
+            self.back_stack.append((here[0], here[1], None))
+            self._show_position(pno, y)
             self.historyChanged.emit()
 
     def _end_flash(self):
@@ -375,10 +394,16 @@ class DocView(QScrollArea):
                 return lk
         return None
 
-    def follow(self, link):
+    def follow(self, link, src_pno=None):
         t = L.resolve(self.doc, link)
         if t.kind == "page":
-            self.jump(t.page, t.y)
+            mark = None
+            if src_pno is not None:
+                for r, lk in self.links_on(src_pno):
+                    if lk is link:
+                        mark = (src_pno, max(0.0, r.y0 - 3))
+                        break
+            self.jump(t.page, t.y, mark)
             self.status.emit(t.describe())
         elif t.kind in ("web", "file"):
             self.linkActivated.emit(t)
@@ -564,7 +589,7 @@ class DocView(QScrollArea):
             if pno0 == w.pno and math.dist(p0, p) < 3 / self.zoom:
                 self.drag = None
                 self.clear_text_selection()
-                self.follow(lk)
+                self.follow(lk, w.pno)
                 return
         elif kind == "move" and not e.buttons():
             lk = self.link_at(w.pno, p)

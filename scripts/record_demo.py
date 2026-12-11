@@ -36,6 +36,7 @@ from pdfstudio.icons import asset  # noqa: E402
 from pdfstudio.mainwindow import MainWindow  # noqa: E402
 
 import imageio_ffmpeg  # noqa: E402
+import pymupdf  # noqa: E402
 
 
 def ease(t):
@@ -52,6 +53,7 @@ class Recorder:
         self.cap_target = 0.0
         self.frames = 0
         self.poster_at = None
+        self.overlay = None        # (before QImage, after QImage) comparison card
         ff = imageio_ffmpeg.get_ffmpeg_exe()
         self.ff = subprocess.Popen(
             [ff, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
@@ -84,10 +86,37 @@ class Recorder:
             p.setBrush(QColor(0, 0, 0, 60))
             p.drawRoundedRect(r.adjusted(6, 8, 10, 14), 6, 6)
             p.drawPixmap(r, pm, QRectF(pm.rect()))
+        if self.overlay:
+            self._draw_overlay(p)
         self._draw_caption(p)
         self._draw_cursor(p, self.cursor.x() * sx, self.cursor.y() * sx)
         p.end()
         return img
+
+    def _draw_overlay(self, p):
+        before, after = self.overlay
+        iw = 1560
+        bh = int(before.height() * iw / before.width())
+        ah = int(after.height() * iw / after.width())
+        x = (W - iw) / 2
+        top = 150
+        card = QRectF(x - 40, top - 30, iw + 80, bh + ah + 170)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 70))
+        p.drawRoundedRect(card.adjusted(8, 10, 12, 16), 18, 18)
+        p.setBrush(QColor(255, 255, 255))
+        p.drawRoundedRect(card, 18, 18)
+        f = QFont("Segoe UI", 1)
+        f.setPixelSize(30)
+        f.setBold(True)
+        p.setFont(f)
+        y = top
+        for label, img, h, color in (("Before", before, bh, "#b3261e"), ("After", after, ah, "#1e7b34")):
+            p.setPen(QColor(color))
+            p.drawText(QRectF(x, y - 6, 400, 44), Qt.AlignLeft | Qt.AlignVCenter, label)
+            y += 44
+            p.drawImage(QRectF(x, y, iw, h), img)
+            y += h + 30
 
     def _draw_caption(self, p):
         a = self.cap_alpha
@@ -458,31 +487,59 @@ def main():
         return QDialog.Accepted
 
     E.EditTextDialog.exec = run_edit
+    keep = len("enhanced at low recoil energies, where ")
+    ink = [ch for ch in line if ch.c.strip()]
+    clip = pymupdf.Rect(min(ch.x0 for ch in ink) - 6, min(ch.y0 for ch in ink) - 5,
+                        max(ch.x1 for ch in ink) + 6, max(ch.y1 for ch in ink) + 5)
+
+    def snapshot(changed_from_x, tint):
+        pm = doc.page(pno).get_pixmap(clip=clip, dpi=300, alpha=False)
+        img = QImage(pm.samples, pm.width, pm.height, pm.stride, QImage.Format_RGB888).copy()
+        q = QPainter(img)
+        q.setCompositionMode(QPainter.CompositionMode_Multiply)
+        sc = pm.width / clip.width
+        q.fillRect(QRectF((changed_from_x - clip.x0) * sc, 0, (clip.x1 - changed_from_x) * sc,
+                          pm.height), QColor(tint))
+        q.end()
+        return img
+
+    before = snapshot(line[keep].x0 - 1, "#ffd7d4")
     rec.pick_tool("edittext")
     c = line[3]
     rec.move(rec.page_pt(pno, c.cx, c.cy), 0.7)
     rec.click()
-    v.goto_page(pno, y_pt=max(0, c.y0 - 230))
-    rec.hold(0.2)
-    rec.zoom_to(2.6, (pno, c.x0 + 120, c.cy), 0.8)
-    rec.hold(2.2)
-    rec.zoom_to(1.5, (pno, c.x0 + 120, c.cy), 0.6)
+    keep_ink = len("enhanced at low recoil energies, where ".replace(" ", ""))
+    new_line = sorted((ch for ch in doc.text(pno).chars
+                       if ch.c.strip() and clip.y0 < ch.oy < clip.y1 + 2), key=lambda ch: ch.x0)
+    start_x = new_line[keep_ink].x0 - 1 if len(new_line) > keep_ink else clip.x0
+    after = snapshot(start_x, "#d3f5d9")
+    rec.say("Edit the PDF's own text", "same font, same place: only the words you change")
+    rec.overlay = (before, after)
+    rec.hold(3.4)
+    rec.overlay = None
+    rec.frame()
 
     # ---------------------------------------------------------- scene 5: links
-    rec.say("Follow links, then jump back", "Alt+←  or the Back button")
+    rec.say("Checking a reference?", "click a citation to see it in the bibliography")
     rec.pick_tool("select")
+    v._flash_timer.setInterval(60000)      # keep the marks visible while recording
     i = s.find("[56")
     link = pt.chars[i + 1]
     rec.move(rec.page_pt(pno, link.cx, link.cy), 0.8)
-    rec.hold(0.5)
+    rec.hold(0.4)
     rec.click()
     rec.hold(1.6)
+    rec.say("…then jump right back to where you were reading",
+            "Alt+← or the Back button returns to your spot, and marks the line you left")
     back_btn = [t for t in win.findChildren(QToolBar) if t.objectName() == "filetb"][0] \
         .widgetForAction(win.a_back)
-    rec.move(QPointF(back_btn.mapTo(win, back_btn.rect().center())), 0.7)
+    rec.move(QPointF(back_btn.mapTo(win, back_btn.rect().center())), 0.8)
     rec.click()
-    v.back() if v.back_stack else None
-    rec.hold(0.8)
+    if v.back_stack:
+        v.back()
+    rec.move(rec.page_pt(pno, link.cx + 40, link.cy + 30), 0.6)
+    rec.hold(2.2)
+    v._end_flash()
 
     # ---------------------------------------------------------- scene 6: scans
     rec.say("Scanned photocopy? Make its text copyable", "offline text recognition (English and Chinese)")

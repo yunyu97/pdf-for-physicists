@@ -136,6 +136,8 @@ jobs:
 
       - name: System libraries (Qt's X11 plugin, a virtual display for tests)
         run: |
+          # the runner image's Microsoft package source can be broken (403); we don't need it
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list* /etc/apt/sources.list.d/microsoft*.list
           sudo apt-get update
           sudo apt-get install -y libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 \
             libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 \

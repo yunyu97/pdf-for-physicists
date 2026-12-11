@@ -10,6 +10,17 @@ Everything you add is saved as standard PDF annotations, so Acrobat, Edge, Chrom
 
 Windows may show "Windows protected your PC" because the installer isn't code-signed. Click **More info → Run anyway**.
 
+**Linux (x86-64):** download [PDFForPhysicists-linux-x86_64.AppImage](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-linux-x86_64.AppImage). It's a single file that runs without installing, on Ubuntu 22.04, Debian 12, Fedora 36 or newer and similar distributions.
+
+```bash
+chmod +x PDFForPhysicists-linux-x86_64.AppImage
+./PDFForPhysicists-linux-x86_64.AppImage paper.pdf      # run it
+./PDFForPhysicists-linux-x86_64.AppImage --install      # add to the app menu and "Open with" for PDFs
+./PDFForPhysicists-linux-x86_64.AppImage --uninstall    # remove that again (then delete the file)
+```
+
+If it reports that FUSE is missing, install `libfuse2` (Ubuntu 22.04, Debian; `libfuse2t64` on Ubuntu 24.04+) or `fuse-libs` (Fedora), or run it with `--appimage-extract-and-run`.
+
 Open a file with **Ctrl+O**, by dropping a PDF onto the window, or with right-click → **Open with → PDF For Physicists**.
 
 ## Tools
