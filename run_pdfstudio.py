@@ -39,6 +39,23 @@ def main():
     app.setOrganizationName("PdfStudio")
     app.setStyle("Fusion")
 
+    if "--print-test" in sys.argv:
+        # release-build self-test: print a PDF to a PDF file through Qt's printing
+        #   --print-test in.pdf out.pdf
+        import json
+        from PySide6.QtPrintSupport import QPrinter
+        from pdfstudio.docmodel import PdfDoc
+        from pdfstudio.printing import paint_pages
+        i = sys.argv.index("--print-test")
+        doc = PdfDoc(sys.argv[i + 1])
+        printer = QPrinter(QPrinter.HighResolution)
+        printer.setOutputFormat(QPrinter.PdfFormat)
+        printer.setOutputFileName(sys.argv[i + 2])
+        n = paint_pages(doc, printer, list(range(doc.page_count)))
+        sys.stdout.write(json.dumps({"printed": n, "pages": doc.page_count}) + "\n")
+        sys.stdout.flush()
+        sys.exit(0 if n == doc.page_count else 1)
+
     from pdfstudio.mainwindow import MainWindow
     w = MainWindow()
     w.show()

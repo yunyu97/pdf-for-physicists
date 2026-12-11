@@ -149,6 +149,14 @@ def _draw(name, S):
         p.drawPath(path)
         p.drawLine(QPointF(6, 10), QPointF(6, 4.5))
         p.drawLine(QPointF(6, 10), QPointF(11.5, 10))
+    elif name == "print":
+        p.setBrush(QColor("white"))
+        p.drawRect(QRectF(7, 3, 10, 6))              # paper going in
+        p.setBrush(QColor("#d9e6fb"))
+        p.drawRoundedRect(QRectF(3, 9, 18, 8), 2, 2)  # printer body
+        p.setBrush(QColor("white"))
+        p.drawRect(QRectF(7, 14, 10, 7))             # printed sheet
+        p.drawLine(QPointF(9, 17), QPointF(15, 17))
     elif name in ("back", "forward"):
         if name == "forward":
             p.translate(24, 0)

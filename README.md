@@ -42,6 +42,8 @@ The Color and Width controls apply to the current tool, and each tool remembers 
 
 **Links**: click a link with the Select or Hand tool, or Ctrl+click it with any tool. Web links open in your default browser. Links inside the document (citations, equation and section references, contents) jump to their target, which flashes briefly. **Alt+←** / **Alt+→**, the toolbar arrows, or the mouse's side buttons take you back and forward. Links to other PDFs or files ask first, and links that would run a program are blocked.
 
+**Printing**: **File → Print…** (Ctrl+P), or the printer button, opens the usual print dialog, where you choose the printer, all pages / a page range / the current page, and copies. Pages print with everything you added: highlights, straight underlines, drawings, notes and text boxes. Each page is fitted to the paper, and landscape pages are turned automatically. **File → Print preview…** shows the result first.
+
 **Pages** (menu, or right-click a thumbnail): rotate, insert a blank page, insert pages from another PDF, delete, and move up or down. **File → Append PDF** merges another file onto the end. **File → Flatten** burns all annotations permanently into the pages.
 
 ## Straight underlines over equations

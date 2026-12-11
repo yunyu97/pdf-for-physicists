@@ -80,6 +80,14 @@ jobs:
           text = json.loads(out.strip().splitlines()[-1])["text"]
           sys.exit(0 if "magnetic moment" in text else 1)
 
+      - name: Self-test printing in the built app
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $p = Start-Process -FilePath "dist/PDF For Physicists/PDF For Physicists.exe" -ArgumentList '--print-test','tests/sample_page.pdf','printed.pdf' -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0 -or -not (Test-Path printed.pdf)) { throw "printing self-test failed" }
+          "printed.pdf: $((Get-Item printed.pdf).Length) bytes"
+
       - name: Build the installer
         shell: pwsh
         run: |
@@ -204,6 +212,9 @@ jobs:
           grep -q '"ok": true' smoke.json
           grep -q '"platform": "xcb"' smoke.json
           ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run --ocr-test tests/scan_line.png | tail -1 | grep -q "magnetic moment"
+          QT_QPA_PLATFORM=offscreen ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run \
+            --print-test tests/sample_page.pdf printed.pdf | tee print.json
+          grep -q '"printed": 1' print.json && test -s printed.pdf
           # menu entry install / uninstall
           APPIMAGE="$PWD/PDFForPhysicists-linux-x86_64.AppImage" ./PDFForPhysicists-linux-x86_64.AppImage --appimage-extract-and-run --install
           grep -q "MimeType=application/pdf" ~/.local/share/applications/pdf-for-physicists.desktop

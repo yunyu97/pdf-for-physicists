@@ -135,6 +135,9 @@ class MainWindow(QMainWindow):
         self.a_open = self._act("&Open…", self.open_dialog, QKeySequence.Open, icon="open")
         self.a_save = self._act("&Save", self.save, QKeySequence.Save, icon="save")
         self.a_save_as = self._act("Save &As…", self.save_as, QKeySequence.SaveAs)
+        self.a_print = self._act("&Print…", self.print_doc, QKeySequence.Print,
+                                 tip="Print with your highlights, notes and drawings (Ctrl+P)", icon="print")
+        self.a_preview = self._act("Print pre&view…", self.print_preview)
         self.a_append = self._act("Append PDF…", self.append_pdf)
         self.a_ocr = self._act("Recognize text (OCR)…", self.ocr_dialog, "Ctrl+Shift+O",
                                tip="Make scanned pages selectable and copyable")
@@ -188,7 +191,7 @@ class MainWindow(QMainWindow):
             self.tool_group.addAction(a)
             self.tool_actions[name] = a
 
-        self.doc_actions = [self.a_ocr, self.a_save, self.a_save_as, self.a_append, self.a_flatten, self.a_close,
+        self.doc_actions = [self.a_print, self.a_preview, self.a_ocr, self.a_save, self.a_save_as, self.a_append, self.a_flatten, self.a_close,
                             self.a_copy, self.a_selall, self.a_find, self.a_zin, self.a_zout,
                             self.a_fitw, self.a_fitp, self.a_actual, self.a_rot_r, self.a_rot_l,
                             self.a_del_page, self.a_ins_blank, self.a_ins_pdf, self.a_pg_up,
@@ -203,6 +206,9 @@ class MainWindow(QMainWindow):
         f.addSeparator()
         for a in (self.a_save, self.a_save_as):
             f.addAction(a)
+        f.addSeparator()
+        f.addAction(self.a_print)
+        f.addAction(self.a_preview)
         f.addSeparator()
         f.addAction(self.a_append)
         f.addAction(self.a_flatten)
@@ -249,7 +255,7 @@ class MainWindow(QMainWindow):
         tb = QToolBar("File")
         tb.setObjectName("filetb")
         tb.setIconSize(QSize(20, 20))
-        for a in (self.a_open, self.a_save, None, self.a_undo, self.a_redo, None,
+        for a in (self.a_open, self.a_save, self.a_print, None, self.a_undo, self.a_redo, None,
                   self.a_back, self.a_fwd, None, self.a_zout):
             tb.addSeparator() if a is None else tb.addAction(a)
         self.zoom_box = QSpinBox()
@@ -554,6 +560,19 @@ class MainWindow(QMainWindow):
         self._flash("Saved")
         self._update_title()
         return True
+
+    def print_doc(self):
+        if not self.doc:
+            return
+        from .printing import print_dialog
+        n = print_dialog(self.doc, self.view.current_page(), self)
+        if n:
+            self._flash(f"Sent {n} page{'s' if n != 1 else ''} to the printer")
+
+    def print_preview(self):
+        if self.doc:
+            from .printing import print_preview
+            print_preview(self.doc, self)
 
     def save_as(self):
         if not self.doc:
