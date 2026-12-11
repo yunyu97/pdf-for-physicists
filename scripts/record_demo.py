@@ -23,6 +23,7 @@ FPS = 25
 W, H = 1920, 1080
 PDF, OUT, POSTER = sys.argv[1], sys.argv[2], sys.argv[3]
 SCAN = sys.argv[4] if len(sys.argv) > 4 else os.path.join(ROOT, "test_pdfs", "photocopy.pdf")
+COVER = sys.argv[5] if len(sys.argv) > 5 else os.path.join(ROOT, "demo", "cover.pdf")
 
 QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 app = QApplication(sys.argv)
@@ -394,7 +395,7 @@ def main():
     g, _ = span("gV = 1")
     rec.poster_at = rec.frames + int(1.6 * FPS)
     rec.zoom_to(4.0, (pno, g.x0 + 40, g.y1), 1.0)
-    rec.hold(1.3)
+    rec.hold(1.0)
     rec.zoom_to(1.5, (pno, g.x0 + 40, g.y1), 0.7)
 
     # ---------------------------------------------------------- scene 2: LaTeX
@@ -471,7 +472,7 @@ def main():
     rec.click()
     win.comments.refresh()
     rec.say("Every note is listed in the Comments panel")
-    rec.hold(1.6)
+    rec.hold(1.2)
 
     # ---------------------------------------------------------- scene 4: edit
     rec.say("Edit the PDF's own text", "in the document's original font")
@@ -525,7 +526,7 @@ def main():
     after = snapshot(start_x, "#d3f5d9")
     rec.say("Edit the PDF's own text", "same font, same place: only the words you change")
     rec.overlay = (before, after)
-    rec.hold(3.4)
+    rec.hold(3.0)
     rec.overlay = None
     rec.frame()
 
@@ -552,9 +553,18 @@ def main():
     v._end_flash()
 
     # ---------------------------------------------------------- scene 6: scans
+    import shutil
+    import tempfile
+    pack = tempfile.mkdtemp(prefix="pfp_demo_")
+    scan_named = os.path.join(pack, "Scanned notes.pdf")
+    paper_named = os.path.join(pack, "Li, Herrera, Huber - JHEP 2025.pdf")
+    cover_named = os.path.join(pack, "Cover.pdf")
+    shutil.copy(SCAN, scan_named)
+    shutil.copy(PDF, paper_named)
+    shutil.copy(COVER, cover_named)
     rec.say("Scanned photocopy? Make its text copyable", "offline text recognition (English and Chinese)")
     doc.dirty = False
-    win.open(SCAN)
+    win.open(scan_named)
     for _ in range(20):
         app.processEvents()
     win._check_scanned()
@@ -584,6 +594,68 @@ def main():
     v.copy()
     copied_scan = " ".join(QGuiApplication.clipboard().text().split())
     rec.say("Copied from the scan", "“" + (copied_scan[:66] + "…" if len(copied_scan) > 66 else copied_scan) + "”")
+    rec.hold(1.6)
+
+    # ---------------------------------------------------------- scene 7: combine
+    from pdfstudio import combine as CB
+    doc.dirty = False
+
+    def run_combine(dlg):
+        dlg.show()
+        dlg.move(win.mapToGlobal(QPoint(330, 110)))
+        rec.hold(0.6)
+        for path in (cover_named, paper_named):          # "Add files…"
+            btn = dlg.btn_add
+            rec.move(QPointF(btn.mapToGlobal(btn.rect().center()) - win.mapToGlobal(QPoint(0, 0))), 0.4)
+            rec.pressed = True
+            rec.frame(2)
+            rec.pressed = False
+            dlg._add_path(path)
+            dlg._update()
+            rec.hold(0.4)
+
+        def press_up(row):
+            dlg.list.clearSelection()
+            dlg.list.item(row).setSelected(True)
+            rec.hold(0.3)
+            btn = dlg.btn_up
+            rec.move(QPointF(btn.mapToGlobal(btn.rect().center()) - win.mapToGlobal(QPoint(0, 0))), 0.4)
+            rec.pressed = True
+            rec.frame(2)
+            rec.pressed = False
+            dlg.move(-1)
+            rec.hold(0.4)
+        press_up(1)          # Cover to the top
+        press_up(2)          # the paper before the scanned notes
+        btn = dlg.ok
+        rec.move(QPointF(btn.mapToGlobal(btn.rect().center()) - win.mapToGlobal(QPoint(0, 0))), 0.5)
+        rec.pressed = True
+        rec.frame(3)
+        rec.pressed = False
+        dlg.hide()
+        return QDialog.Accepted
+
+    CB.CombineDialog.exec = run_combine
+    rec.say("Combine PDFs into one", "pick the files and set the order; each file becomes a bookmark")
+    win.combine_pdfs()
+    for _ in range(10):
+        app.processEvents()
+    rec.hold(1.2)
+    # jump to the scanned notes through their bookmark
+    toc = win.toc
+    target = None
+    for i in range(toc.topLevelItemCount()):
+        if toc.topLevelItem(i).text(0).startswith("Scanned"):
+            target = toc.topLevelItem(i)
+    if target is not None:
+        r = toc.visualItemRect(target)
+        rec.move(QPointF(toc.viewport().mapTo(win, r.center())), 0.7)
+        rec.pressed = True
+        rec.frame(2)
+        rec.pressed = False
+        toc.setCurrentItem(target)
+        toc._clicked(target, 0)
+    rec.say("One new PDF, with a bookmark for each file", "save it wherever you like")
     rec.hold(1.8)
     rec.hide_caption()
     rec.hold(0.3)

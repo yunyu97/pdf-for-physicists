@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 datas = [("models/weights.pth", "models"), ("models/image_resizer.pth", "models")]
 datas += [("pdfstudio/assets/logo.png", "pdfstudio/assets"),
           ("pdfstudio/assets/icon_small.png", "pdfstudio/assets")]
-binaries, hiddenimports = [], ["pdfstudio.printing", "PySide6.QtPrintSupport", "pdfstudio.ocr_worker", "pdfstudio.ocr", "onnxruntime", "pyclipper", "shapely"]
+binaries, hiddenimports = [], ["pdfstudio.combine", "pdfstudio.printing", "PySide6.QtPrintSupport", "pdfstudio.ocr_worker", "pdfstudio.ocr", "onnxruntime", "pyclipper", "shapely"]
 for pkg in ("pix2tex", "x_transformers", "timm", "albumentations", "munch", "rapidocr"):
     d, b, h = collect_all(pkg)
     datas += d; binaries += b; hiddenimports += h

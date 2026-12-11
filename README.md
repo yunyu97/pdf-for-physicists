@@ -42,6 +42,8 @@ The Color and Width controls apply to the current tool, and each tool remembers 
 
 **Links**: click a link with the Select or Hand tool, or Ctrl+click it with any tool. Web links open in your default browser. Links inside the document (citations, equation and section references, contents) jump to their target, which flashes briefly. **Alt+←** / **Alt+→**, the toolbar arrows, or the mouse's side buttons take you back and forward. Links to other PDFs or files ask first, and links that would run a program are blocked.
 
+**Combining PDFs**: **File → Combine PDFs…** (Ctrl+Shift+M), or drop several PDFs onto the window at once. Add files, drag them (or use Up / Down) into the order you want, and click **Combine**. If a document is open, it starts the list with your annotations included. The result opens as a new document with one bookmark per file, with each file's own bookmarks nested underneath, and citation and reference links still work. Save it wherever you like.
+
 **Printing**: **File → Print…** (Ctrl+P), or the printer button, opens the usual print dialog, where you choose the printer, all pages / a page range / the current page, and copies. Pages print with everything you added: highlights, straight underlines, drawings, notes and text boxes. Each page is fitted to the paper, and landscape pages are turned automatically. **File → Print preview…** shows the result first.
 
 **Pages** (menu, or right-click a thumbnail): rotate, insert a blank page, insert pages from another PDF, delete, and move up or down. **File → Append PDF** merges another file onto the end. **File → Flatten** burns all annotations permanently into the pages.
@@ -97,7 +99,7 @@ To build the app and the installer, install [Inno Setup 6](https://jrsoftware.or
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ```
 
-The installer is written to `installer\PDFForPhysicists-windows-setup.exe`. Releases are built in the cloud by `.github/workflows/release.yml`, which uses the pinned versions in `requirements-lock.txt`, self-tests the equation reader, and test-installs the installer before attaching it to the release. `scripts\record_demo.py` records the demo video by driving the real app.
+The installer is written to `installer\PDFForPhysicists-windows-setup.exe`. Releases are built in the cloud by `.github/workflows/release.yml`, which uses the pinned versions in `requirements-lock.txt`, self-tests the equation reader, and test-installs the installer before attaching it to the release. The demo video is recorded in the cloud too: **Actions → Record demo → Run workflow** makes the inputs (`scripts/make_demo_inputs.py`), drives the real app (`scripts/record_demo.py`) and offers the video as a download.
 
 ## License and credits
 

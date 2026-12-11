@@ -8,4 +8,5 @@ __pycache__/
 *.log
 models/*.pth
 test_pdfs/
-demo/
+demo/*
+!demo/JHEP11-2025-022.pdf

@@ -39,11 +39,16 @@ class PdfDoc(QObject):
     # list of changed page numbers, or None when the page structure changed
     changed = Signal(object)
 
-    def __init__(self, path: str):
+    def __init__(self, path: str, data: bytes | None = None, untitled: bool = False):
+        """Open `path`, or, with `data`, a document made in memory (e.g. a
+        combined PDF). An untitled document has never been saved: `path` is
+        only the suggested file name and Save asks where to put it."""
         super().__init__()
         self.path = os.path.abspath(path)
-        with open(self.path, "rb") as f:
-            data = f.read()
+        self.untitled = untitled
+        if data is None:
+            with open(self.path, "rb") as f:
+                data = f.read()
         # Opened from memory so the file is never locked and Save can
         # overwrite it in place.
         self.doc = pymupdf.open(stream=data, filetype="pdf")
@@ -53,7 +58,7 @@ class PdfDoc(QObject):
         self.fonts: DocFonts = analyze_doc_fonts(self.doc)
         self._text: dict[int, PageText] = {}
         self.version = 0
-        self.dirty = False
+        self.dirty = untitled
         self._in_op = False
 
     # ------------------------------------------------------------------
@@ -147,6 +152,7 @@ class PdfDoc(QObject):
             raise
         self.path = path
         self.dirty = False
+        self.untitled = False
 
     # ------------------------------------------------------------------
     # coordinate helpers: display (rotated) <-> page (unrotated) space

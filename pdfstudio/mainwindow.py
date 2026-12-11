@@ -7,7 +7,7 @@ import pymupdf
 from PySide6.QtCore import QObject, QSettings, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (QAction, QActionGroup, QColor, QIcon, QKeySequence, QPainter,
                            QPixmap, QGuiApplication)
-from PySide6.QtWidgets import (QColorDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QDialog, QColorDialog, QDockWidget, QDoubleSpinBox, QFileDialog, QHBoxLayout,
                                QPushButton, QVBoxLayout,
                                QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QStackedWidget, QTabWidget, QToolBar, QToolButton,
@@ -43,7 +43,8 @@ class MainWindow(QMainWindow):
         logo = asset("logo.png").replace("\\", "/")
         self.welcome = QLabel(f"<div style='color:#333; font-size:15px' align='center'>"
                               f"<img src='{logo}' width='300' height='300'>"
-                              "<p>Open a PDF with <b>Ctrl+O</b> or drop it here.</p></div>")
+                              "<p>Open a PDF with <b>Ctrl+O</b> or drop it here.<br>"
+                              "Drop several PDFs to combine them into one.</p></div>")
         self.welcome.setAlignment(Qt.AlignCenter)
         self.welcome.setStyleSheet("background:#dcdcff;")
         self.stack.addWidget(self.welcome)
@@ -141,6 +142,8 @@ class MainWindow(QMainWindow):
         self.a_append = self._act("Append PDF…", self.append_pdf)
         self.a_ocr = self._act("Recognize text (OCR)…", self.ocr_dialog, "Ctrl+Shift+O",
                                tip="Make scanned pages selectable and copyable")
+        self.a_combine = self._act("Co&mbine PDFs…", lambda: self.combine_pdfs(), "Ctrl+Shift+M",
+                                   tip="Merge several PDFs into one, in the order you choose")
         self.a_flatten = self._act("Flatten annotations into pages…", self.flatten)
         self.a_close = self._act("&Close", self.close_doc, QKeySequence.Close)
         self.a_quit = self._act("E&xit", self.close, QKeySequence.Quit)
@@ -203,6 +206,7 @@ class MainWindow(QMainWindow):
         f.addAction(self.a_open)
         self.recent_menu = f.addMenu("Open &recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent)
+        f.addAction(self.a_combine)
         f.addSeparator()
         for a in (self.a_save, self.a_save_as):
             f.addAction(a)
@@ -371,11 +375,11 @@ class MainWindow(QMainWindow):
         if path:
             self.open(path)
 
-    def open(self, path):
+    def open(self, path, data=None, untitled=False):
         if not self._maybe_save():
             return
         try:
-            doc = PdfDoc(path)
+            doc = PdfDoc(path, data=data, untitled=untitled)
         except Exception as e:
             QMessageBox.critical(self, APP, f"Could not open {os.path.basename(path)}:\n{e}")
             return
@@ -396,7 +400,8 @@ class MainWindow(QMainWindow):
         self.side_tabs.setCurrentIndex(1 if not self.toc.is_empty() and False else 0)
         self.comments.set_doc(doc)
         self.settings.setValue("lastdir", os.path.dirname(path))
-        self._add_recent(path)
+        if not untitled:
+            self._add_recent(path)
         self._update_title()
         self._update_enabled()
         self.view.set_cursor_for_tool()
@@ -552,6 +557,8 @@ class MainWindow(QMainWindow):
     def save(self):
         if not self.doc:
             return False
+        if self.doc.untitled:          # e.g. a combined PDF: ask where to save it
+            return self.save_as()
         try:
             self.doc.save()
         except Exception as e:
@@ -615,11 +622,41 @@ class MainWindow(QMainWindow):
             e.acceptProposedAction()
 
     def dropEvent(self, e):
-        for u in e.mimeData().urls():
-            p = u.toLocalFile()
-            if p.lower().endswith(".pdf"):
-                self.open(p)
-                break
+        pdfs = [u.toLocalFile() for u in e.mimeData().urls() if u.toLocalFile().lower().endswith(".pdf")]
+        if len(pdfs) == 1:
+            self.open(pdfs[0])
+        elif len(pdfs) > 1:            # several PDFs: offer to combine them
+            self.combine_pdfs(pdfs, include_current=False)
+
+    # ---------------------------------------------------------- combine
+    def combine_pdfs(self, files=(), include_current=True):
+        from .combine import CombineDialog, Source, combine
+        current = None
+        if include_current and self.doc:
+            # the open document as it is now, including your annotations
+            current = Source(os.path.basename(self.doc.path), data=self.doc.doc.tobytes())
+        start = os.path.dirname(self.doc.path) if self.doc else self.settings.value("lastdir", "")
+        dlg = CombineDialog(self, current=current, files=files, start_dir=start)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        srcs = dlg.sources()
+        try:
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            data = combine(srcs, bookmarks=dlg.bookmarks.isChecked())
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, APP, f"Could not combine the PDFs:\n{e}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        first = next((sr.path for sr in srcs if sr.path), self.doc.path if self.doc else "")
+        folder = os.path.dirname(first) if first else os.path.expanduser("~")
+        self.open(os.path.join(folder, "Combined.pdf"), data=data, untitled=True)
+        if self.doc and self.doc.untitled:
+            self.nav_dock.show()
+            if not self.toc.is_empty():
+                self.side_tabs.setCurrentWidget(self.toc)
+            self._flash(f"Combined {len(srcs)} PDFs into {self.doc.page_count} pages. "
+                        "Save it with Ctrl+S.")
 
     def _add_recent(self, path):
         rec = [p for p in (self.settings.value("recent") or []) if p != path]
@@ -664,7 +701,8 @@ class MainWindow(QMainWindow):
     def _update_title(self):
         if self.doc:
             star = "• " if self.doc.dirty else ""
-            self.setWindowTitle(f"{star}{os.path.basename(self.doc.path)} — {APP}")
+            new = " (not saved yet)" if getattr(self.doc, "untitled", False) else ""
+            self.setWindowTitle(f"{star}{os.path.basename(self.doc.path)}{new} — {APP}")
         else:
             self.setWindowTitle(APP)
 
