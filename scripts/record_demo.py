@@ -364,7 +364,7 @@ def main():
 
     # ---------------------------------------------------------- title
     card(rec, 3.0, [("PDF For Physicists", 64, True, "#1b1b2e"),
-                    ("A free Windows PDF reader that understands equations", 34, False, "#33335a")],
+                    ("A free PDF reader that understands equations · Windows and Linux", 34, False, "#33335a")],
          fade_out=True)
 
     # ---------------------------------------------------------- scene 1: underline
@@ -399,9 +399,18 @@ def main():
 
     # ---------------------------------------------------------- scene 2: LaTeX
     rec.say("Copy any equation as LaTeX", "click an equation; it is read on your PC, no internet needed")
+    failed = []
+    win.latex.failed.connect(failed.append)
+    t_wait = time.time()
     while not win.latex.is_ready:   # off-camera wait if the model is still loading
         app.processEvents()
         time.sleep(0.05)
+        if failed or time.time() - t_wait > 180:
+            print("equation reader did not start:", failed or "timeout", flush=True)
+            win.latex.stop()
+            win.latex.start()
+            failed.clear()
+            t_wait = time.time()
     rec.pick_tool("latex")
     eq = eq_by_number("(2.15)")
     rec.move(rec.page_pt(pno, eq.x0 + eq.width * 0.3, eq.y0 + eq.height * 0.55), 0.9)
@@ -456,9 +465,10 @@ def main():
     rec.pick_tool("note")
     note_at = (eq2.x1 + 76, eq2.y0 - 52)
     rec.move(rec.page_pt(pno, *note_at), 0.6)
-    rec.click()  # the real tool opens a dialog; here we add the note directly
-    A.add_note(doc, pno, (note_at[0] - 10, note_at[1] - 10),
-               "Compare with the CONUS+ fit", win.tools.rgb("note"), win.tools.author)
+    # the Note tool asks for the comment in a dialog; answer it automatically
+    from PySide6.QtWidgets import QInputDialog
+    QInputDialog.getMultiLineText = staticmethod(lambda *a, **k: ("Compare with the CONUS+ fit", True))
+    rec.click()
     win.comments.refresh()
     rec.say("Every note is listed in the Comments panel")
     rec.hold(1.6)
@@ -572,14 +582,15 @@ def main():
     rec.move(QPointF(rec.page_pt(2, a.x0 + 1, (a.y0 + a.y1) / 2)), 0.6)
     rec.drag(rec.page_pt(2, b.x1 - 1, (b.y0 + b.y1) / 2), 1.0)
     v.copy()
-    rec.say("Copied from the scan", QGuiApplication.clipboard().text()[:70])
+    copied_scan = " ".join(QGuiApplication.clipboard().text().split())
+    rec.say("Copied from the scan", "“" + (copied_scan[:66] + "…" if len(copied_scan) > 66 else copied_scan) + "”")
     rec.hold(1.8)
     rec.hide_caption()
     rec.hold(0.3)
 
     # ---------------------------------------------------------- end
     card(rec, 3.6, [("PDF For Physicists", 60, True, "#1b1b2e"),
-                    ("Free for Windows  ·  yunyu97.github.io", 34, False, "#33335a"),
+                    ("Free for Windows and Linux  ·  yunyu97.github.io", 34, False, "#33335a"),
                     ("Demo paper: Y. Li, G. Herrera, P. Huber, JHEP 11 (2025) 022 (CC BY 4.0)",
                      22, False, "#55557a")], fade_out=True)
     rec.close()
