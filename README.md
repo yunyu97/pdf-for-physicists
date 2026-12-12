@@ -1,6 +1,6 @@
 # PDF For Physicists (物理友好)
 
-A Windows PDF reader for papers and notes. You can mark up, comment and draw on PDFs (mouse, touchscreen or stylus), edit the PDF's text and pages, **copy any equation as LaTeX**, and **make scanned photocopies copyable** with offline text recognition.
+A PDF reader for Windows, macOS and Linux, made for papers and notes. You can mark up, comment and draw on PDFs (mouse, touchscreen or stylus), edit the PDF's text and pages, **copy any equation as LaTeX**, and **make scanned photocopies copyable** with offline text recognition.
 
 Underlines and highlights stay **perfectly straight lines**. Most PDF readers draw them glyph by glyph, so they zigzag around sub- and superscripts and inline fractions.
 
@@ -9,6 +9,8 @@ Everything you add is saved as standard PDF annotations, so Acrobat, Edge, Chrom
 **Download (Windows 10/11, 64-bit):** [PDFForPhysicists-windows-setup.exe](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-windows-setup.exe). It installs for your user only, with no administrator rights needed. A one-minute demo is on [yunyu97.github.io](https://yunyu97.github.io).
 
 Windows may show "Windows protected your PC" because the installer isn't code-signed. Click **More info → Run anyway**.
+
+**macOS:** [Apple Silicon (M1–M4)](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-mac-apple-silicon.zip) or [Intel](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-mac-intel.zip). Unzip it and drag **PDF For Physicists** into Applications. The app isn't notarized by Apple yet, so the first time macOS says it can't check it: click **Done**, open **System Settings → Privacy & Security**, and click **Open Anyway**. Then it appears under right-click → **Open With** for PDFs. (The Linux AppImage does not run on a Mac.)
 
 **Linux (x86-64):** download [PDFForPhysicists-linux-x86_64.AppImage](https://github.com/yunyu97/pdf-for-physicists/releases/latest/download/PDFForPhysicists-linux-x86_64.AppImage). It's a single file that runs without installing, on Ubuntu 22.04, Debian 12, Fedora 36 or newer and similar distributions.
 
