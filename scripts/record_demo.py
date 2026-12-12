@@ -29,6 +29,10 @@ QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundin
 app = QApplication(sys.argv)
 app.setStyle("Fusion")
 app.setApplicationName("PDF For Physicists")
+if app.platformName() == "offscreen":
+    # cloud recording: no desktop, so use the normal Windows UI font explicitly
+    # (offscreen Qt would otherwise pick the first installed font)
+    app.setFont(QFont("Segoe UI", 9))
 
 from PySide6.QtWidgets import QMessageBox  # noqa: E402
 
