@@ -103,7 +103,7 @@ class CombineDialog(QDialog):
 
         row = QHBoxLayout()
         for text, slot in (("Add files…", self.add_files), ("Remove", self.remove),
-                           ("Up", lambda: self.move(-1)), ("Down", lambda: self.move(1))):
+                           ("Up", lambda: self.move_rows(-1)), ("Down", lambda: self.move_rows(1))):
             b = QPushButton(text)
             b.clicked.connect(slot)
             row.addWidget(b)
@@ -163,7 +163,7 @@ class CombineDialog(QDialog):
             self.list.takeItem(self.list.row(it))
         self._update()
 
-    def move(self, step):
+    def move_rows(self, step):
         rows = sorted((self.list.row(i) for i in self.list.selectedItems()), reverse=step > 0)
         if not rows:
             return

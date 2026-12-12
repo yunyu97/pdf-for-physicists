@@ -623,7 +623,7 @@ def main():
             rec.pressed = True
             rec.frame(2)
             rec.pressed = False
-            dlg.move(-1)
+            dlg.move_rows(-1)
             rec.hold(0.4)
         press_up(1)          # Cover to the top
         press_up(2)          # the paper before the scanned notes
