@@ -36,7 +36,7 @@ jobs:
       - name: Record
         timeout-minutes: 40
         env:
-          QT_SCALE_FACTOR: "1.5"          # 1280x720 window rendered at 1920x1080
+          QT_SCALE_FACTOR: "1.25"         # a 1536x864 window rendered at 1920x1080
           PYTHONIOENCODING: utf-8
         run: python scripts/record_demo.py demo/JHEP11-2025-022.pdf pdf-for-physicists-demo.mp4 pdf-for-physicists-demo-poster.jpg test_pdfs/photocopy.pdf demo/cover.pdf
 

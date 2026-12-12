@@ -329,6 +329,14 @@ def card(rec, sec, lines, fade_in=True, fade_out=True):
         rec.frames += 1
 
 
+def fit_zoom(v, wanted=1.5):
+    """Use 150% zoom, or less if the page would not fit the view's width."""
+    v.fit_width()
+    if v.zoom > wanted:
+        v.set_zoom(wanted)
+    v.horizontalScrollBar().setValue(0)
+
+
 def main():
     # predictable settings for the recording
     win = MainWindow()
@@ -338,7 +346,10 @@ def main():
     win.nav_dock.hide()
     win.comments_dock.show()
     win.comments.setMinimumWidth(260)
-    win.resize(int(W / 1.5), int(H / 1.5))         # 1280x720 logical, scaled to 1080p
+    # window size in logical pixels so that it renders at exactly 1920x1080:
+    # 1280x720 on a 150% display, 1536x864 at 125% (the cloud recording), ...
+    dpr = app.primaryScreen().devicePixelRatio() or 1.0
+    win.resize(int(W / dpr), int(H / dpr))
     win.move(-4000, -3000)                          # off-screen: nothing pops up on the desktop
     win.show()
     app.processEvents()
@@ -383,7 +394,7 @@ def main():
          fade_out=True)
 
     # ---------------------------------------------------------- scene 1: underline
-    v.set_zoom(1.5)
+    fit_zoom(v)
     v.goto_page(pno, y_pt=40)
     rec.frame(3)
     rec.say("Underlines and highlights stay perfectly straight",
@@ -584,7 +595,7 @@ def main():
     win._check_scanned()
     v = win.view
     doc = win.doc
-    v.set_zoom(1.5)
+    fit_zoom(v)
     v.goto_page(2, y_pt=250)
     rec.hold(1.4)                      # the yellow "looks like a scan" bar
     win.ocr_pages([2])
