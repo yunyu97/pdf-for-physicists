@@ -1,5 +1,6 @@
-# Builds PDF For Physicists for Windows (installer) and Linux (AppImage),
-# self-tests each built app, and attaches both to the GitHub release.
+# Builds PDF For Physicists for Windows (installer), Linux (AppImage) and macOS
+# (Apple Silicon and Intel .app), self-tests each built app, and attaches them all
+# to the GitHub release.
 #   Run from the Actions tab (or `gh workflow run release.yml -f tag=v1.0.0`),
 #   or push a version tag:  git tag v1.0.1 && git push origin v1.0.1
 name: Build and release
@@ -16,7 +17,7 @@ on:
       platforms:
         description: "Which builds to run"
         type: choice
-        options: [all, windows, linux]
+        options: [all, windows, linux, mac]
         default: all
 
 permissions:
@@ -24,7 +25,7 @@ permissions:
 
 jobs:
   windows:
-    if: github.event_name == 'push' || inputs.platforms != 'linux'
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'windows'
     runs-on: windows-latest
     timeout-minutes: 120
     steps:
@@ -131,7 +132,7 @@ jobs:
           gh release upload $tag installer/PDFForPhysicists-windows-setup.exe --clobber
 
   linux:
-    if: github.event_name == 'push' || inputs.platforms != 'windows'
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'linux'
     # Ubuntu 22.04 (glibc 2.35): the AppImage runs on that and anything newer
     runs-on: ubuntu-22.04
     timeout-minutes: 120
@@ -235,3 +236,92 @@ jobs:
           tag="${{ inputs.tag }}"; [ -z "$tag" ] && tag="${{ github.ref_name }}"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "PDF For Physicists ${tag#v}" --generate-notes
           gh release upload "$tag" PDFForPhysicists-linux-x86_64.AppImage --clobber
+
+  mac:
+    if: github.event_name == 'push' || inputs.platforms == 'all' || inputs.platforms == 'mac'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15            # Apple Silicon (M1-M4)
+            artifact: PDFForPhysicists-mac-apple-silicon.zip
+            python: "3.14"
+          - os: macos-15-intel      # Intel Macs: PyTorch's last Intel-Mac build is 2.2 (Python <= 3.12)
+            artifact: PDFForPhysicists-mac-intel.zip
+            python: "3.12"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          if [ "${{ matrix.os }}" = "macos-15-intel" ]; then
+            python -m pip install "torch==2.2.2" "torchvision==0.17.2" "numpy<2" -r requirements.txt pyinstaller
+          else
+            # the tested versions; PyTorch's Mac wheels have no "+cpu" suffix
+            sed -E 's/^(torch|torchvision)==([0-9.]+)\+cpu/\1==\2/' requirements-lock.txt > requirements-mac.txt
+            python -m pip install -r requirements-mac.txt
+          fi
+
+      - name: Download the equation model (pix2tex, MIT)
+        run: |
+          mkdir -p models
+          for f in weights.pth image_resizer.pth; do
+            curl -fsSL -o "models/$f" "https://github.com/lukas-blecher/LaTeX-OCR/releases/download/v0.0.1/$f"
+          done
+
+      - name: App icon (.icns from the logo)
+        run: |
+          python -c "from PIL import Image; Image.open('pdfstudio/assets/logo.png').convert('RGBA').resize((1024, 1024)).save('pdfstudio.icns')"
+
+      - name: Build the app
+        run: python -m PyInstaller --noconfirm --clean PDFForPhysicists.spec
+
+      - name: Self-test the built app
+        shell: python
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          import json, subprocess, sys
+          exe = "dist/PDF For Physicists.app/Contents/MacOS/PDF For Physicists"
+          # equation -> LaTeX
+          p = subprocess.Popen([exe, "--ocr-worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                               text=True, encoding="utf-8")
+          print("ready:", p.stdout.readline().strip())
+          p.stdin.write(json.dumps({"id": 1, "image": "tests/eq_2_15.png"}) + "\n"); p.stdin.flush()
+          out = json.loads(p.stdout.readline()); p.kill()
+          print("latex:", out)
+          assert "frac" in out.get("latex", "") and "sqrt" in out.get("latex", ""), "equation reader"
+          # text recognition
+          r = subprocess.run([exe, "--ocr-test", "tests/scan_line.png"], capture_output=True, text=True, timeout=600)
+          print(r.stdout[-300:]); assert "magnetic moment" in r.stdout, "text recognition"
+          # printing
+          r = subprocess.run([exe, "--print-test", "tests/sample_page.pdf", "printed.pdf"], capture_output=True, text=True, timeout=300)
+          print(r.stdout[-200:]); assert '"printed": 1' in r.stdout, "printing"
+          # open a PDF in the real window
+          r = subprocess.run([exe, "--smoke-test", "tests/sample_page.pdf"], capture_output=True, text=True, timeout=300)
+          print(r.stdout[-300:]); assert '"ok": true' in r.stdout, "opening a PDF"
+
+      - name: Zip (keeps the app's symlinks and signature)
+        run: ditto -c -k --keepParent "dist/PDF For Physicists.app" ${{ matrix.artifact }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+          retention-days: 7
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${{ inputs.tag }}"; [ -z "$tag" ] && tag="${{ github.ref_name }}"
+          for i in 1 2 3 4 5 6 7 8 9 10; do gh release view "$tag" >/dev/null 2>&1 && break; sleep 60; done
+          gh release upload "$tag" ${{ matrix.artifact }} --clobber

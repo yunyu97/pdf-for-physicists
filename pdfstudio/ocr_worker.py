@@ -10,6 +10,10 @@ import sys
 
 def model_dir():
     if getattr(sys, "frozen", False):
+        # PyInstaller's data folder: _internal on Windows/Linux, inside the .app on macOS
+        meipass = getattr(sys, "_MEIPASS", "")
+        if meipass and os.path.isdir(os.path.join(meipass, "models")):
+            return os.path.join(meipass, "models")
         base = os.path.dirname(sys.executable)
         for cand in (os.path.join(base, "models"), os.path.join(base, "_internal", "models")):
             if os.path.isdir(cand):

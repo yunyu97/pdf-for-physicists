@@ -34,7 +34,30 @@ def main():
 
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    from PySide6.QtCore import QEvent, QObject
+
+    class FileOpenCatcher(QObject):
+        """macOS opens files (double-click, Open With, dropping on the Dock icon)
+        with a FileOpen event instead of a command-line argument."""
+        def __init__(self):
+            super().__init__()
+            self.window = None
+            self.pending = []
+
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.FileOpen:
+                path = ev.file()
+                if path.lower().endswith(".pdf"):
+                    if self.window is not None:
+                        self.window.open(path)
+                    else:
+                        self.pending.append(path)
+                return True
+            return False
+
     app = QApplication(sys.argv)
+    catcher = FileOpenCatcher()
+    app.installEventFilter(catcher)
     app.setApplicationName("PDF For Physicists")
     app.setOrganizationName("PdfStudio")
     app.setStyle("Fusion")
@@ -90,8 +113,10 @@ def main():
         QTimer.singleShot(200, report)
         sys.exit(app.exec())
     files = [a for a in sys.argv[1:] if not a.startswith("-") and a.lower().endswith(".pdf")]
+    catcher.window = w
+    files += catcher.pending          # files macOS asked to open during start-up
     if files:
-        w.open(files[0])
+        w.open(files[-1])
     sys.exit(app.exec())
 
 

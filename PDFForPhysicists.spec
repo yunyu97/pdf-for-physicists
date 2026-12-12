@@ -1,5 +1,6 @@
-# PyInstaller spec: one-folder Windows build.  Build with:
-#   .venv\Scripts\pyinstaller PDFForPhysicists.spec --noconfirm
+# PyInstaller spec: one-folder build (Windows, Linux) or a .app bundle (macOS).
+#   pyinstaller PDFForPhysicists.spec --noconfirm
+import sys
 from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 datas = [("models/weights.pth", "models"), ("models/image_resizer.pth", "models")]
@@ -29,6 +30,29 @@ a = Analysis(
               "PySide6.QtQuick", "PySide6.QtQml", "PySide6.QtMultimedia"],
 )
 pyz = PYZ(a.pure)
+IS_MAC = sys.platform == "darwin"
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="PDF For Physicists",
-          icon="pdfstudio.ico", console=False, version="version_info.txt")
+          icon="pdfstudio.icns" if IS_MAC else "pdfstudio.ico", console=False,
+          version="version_info.txt" if sys.platform == "win32" else None)
 coll = COLLECT(exe, a.binaries, a.datas, name="PDF For Physicists")
+
+if IS_MAC:
+    import re
+    ver = re.search(r'AppVersion "([\d.]+)"', open("packaging/installer.iss", encoding="utf-8").read()).group(1)
+    app = BUNDLE(
+        coll, name="PDF For Physicists.app", icon="pdfstudio.icns",
+        bundle_identifier="io.github.yunyu97.pdfforphysicists",
+        info_plist={
+            "CFBundleDisplayName": "PDF For Physicists",
+            "CFBundleShortVersionString": ver,
+            "CFBundleVersion": ver,
+            "NSHighResolutionCapable": True,
+            # appear in Finder's "Open With" for PDFs
+            "CFBundleDocumentTypes": [{
+                "CFBundleTypeName": "PDF document",
+                "CFBundleTypeRole": "Editor",
+                "LSHandlerRank": "Alternate",
+                "LSItemContentTypes": ["com.adobe.pdf"],
+            }],
+        },
+    )
