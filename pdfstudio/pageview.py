@@ -9,7 +9,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (QColor, QCursor, QGuiApplication, QImage, QKeySequence,
                            QPainter, QPainterPath, QPen, QPixmap, QBrush, QPointingDevice)
 from PySide6.QtWidgets import (QInputDialog, QMenu, QMessageBox, QScrollArea, QToolTip,
-                               QVBoxLayout, QWidget)
+                               QWidget)
 
 from . import annots as A
 from . import links as L
@@ -177,10 +177,9 @@ class DocView(QScrollArea):
         self.setStyleSheet("QScrollArea { background: #5a5d63; } #pagecontainer { background: #5a5d63; }")
         self.container = QWidget()
         self.container.setObjectName("pagecontainer")
-        self.vbox = QVBoxLayout(self.container)
-        self.vbox.setSpacing(PAGE_GAP)
-        self.vbox.setContentsMargins(PAGE_GAP, PAGE_GAP, PAGE_GAP, PAGE_GAP)
-        self.vbox.setAlignment(Qt.AlignHCenter)
+        # Pages are placed by _relayout(), not by a QVBoxLayout: Qt's box layouts
+        # cap their total size at 524,287 px and silently squeeze (overlap) the
+        # pages of long books at high zoom.
         self.setWidget(self.container)
         self.pages: list[PageWidget] = []
         self._build_pages()
@@ -213,12 +212,34 @@ class DocView(QScrollArea):
     # ------------------------------------------------------------ layout
     def _build_pages(self):
         for w in self.pages:
-            self.vbox.removeWidget(w)
+            w.setParent(None)
             w.deleteLater()
+        self._total_pt = None
         self.pages = [PageWidget(self, i) for i in range(self.doc.page_count)]
         for w in self.pages:
-            self.vbox.addWidget(w, 0, Qt.AlignHCenter)
-        self.container.adjustSize()
+            w.setParent(self.container)
+            w.show()
+        self._relayout()
+
+    def _relayout(self):
+        """Stack the pages vertically, centred, with PAGE_GAP between them."""
+        if not self.pages:
+            self.container.setFixedSize(1, 1)
+            return
+        maxw = max(w.width() for w in self.pages)
+        y = PAGE_GAP
+        for w in self.pages:
+            w.move(PAGE_GAP + (maxw - w.width()) // 2, y)
+            y += w.height() + PAGE_GAP
+        self.container.setFixedSize(maxw + 2 * PAGE_GAP, y)
+
+    def max_zoom(self):
+        """Largest zoom whose total height Qt can still place (~16.7 M px)."""
+        if getattr(self, "_total_pt", None) is None:
+            self._total_pt = sum(self.doc.page(i).rect.height for i in range(self.doc.page_count)) or 1
+        total_pt = self._total_pt
+        gaps = PAGE_GAP * (self.doc.page_count + 1)
+        return max(0.25, (16_000_000 - gaps) / total_pt)
 
     def on_doc_changed(self, pages):
         self._links.clear()
@@ -228,13 +249,14 @@ class DocView(QScrollArea):
                 self.fwd_stack.clear()
                 self.historyChanged.emit()
             cur = self.current_page()
+            self._total_pt = None              # pages may have been rotated or resized
             if len(self.pages) != self.doc.page_count:
                 self._build_pages()
             else:
                 for w in self.pages:
                     w.update_size()
                     w.invalidate()
-            self.container.adjustSize()
+            self._relayout()
             self.sel_chars = []
             if self.sel_annot and not self._annot_exists(*self.sel_annot):
                 self.set_selected_annot(None)
@@ -251,7 +273,10 @@ class DocView(QScrollArea):
         return pno < self.doc.page_count and A.annot_by_xref(self.doc.page(pno), xref) is not None
 
     def set_zoom(self, z, anchor: QPoint | None = None):
-        z = max(0.25, min(8.0, z))
+        limit = min(8.0, self.max_zoom())
+        if z > limit + 1e-6:
+            self.status.emit(f"Zoom is limited to {round(limit * 100)}% for a document this long")
+        z = max(0.25, min(limit, z))
         if abs(z - self.zoom) < 1e-4:
             return
         vp = self.viewport()
@@ -263,7 +288,7 @@ class DocView(QScrollArea):
         for w in self.pages:
             w.drop_cache()
             w.update_size()
-        self.container.adjustSize()
+        self._relayout()
         if hit:
             pno, pt = hit
             w = self.pages[pno]
