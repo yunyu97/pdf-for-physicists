@@ -30,6 +30,20 @@ app = QApplication(sys.argv)
 app.setStyle("Fusion")
 app.setApplicationName("PDF For Physicists")
 
+from PySide6.QtWidgets import QMessageBox  # noqa: E402
+
+# The window is off-screen (and in CI there is nobody to click): answer every
+# prompt automatically so no hidden dialog can ever block the recording.
+def _auto(kind, answer):
+    def f(*a, **k):
+        print(f"[auto-answered {kind}] {a[2] if len(a) > 2 else ''}"[:200], flush=True)
+        return answer
+    return staticmethod(f)
+QMessageBox.question = _auto("question", QMessageBox.Discard)
+QMessageBox.warning = _auto("warning", QMessageBox.Ok)
+QMessageBox.information = _auto("information", QMessageBox.Ok)
+QMessageBox.critical = _auto("critical", QMessageBox.Ok)
+
 from pdfstudio import annots as A  # noqa: E402
 from pdfstudio import editing as E  # noqa: E402
 from pdfstudio import latex as LX  # noqa: E402
@@ -666,7 +680,9 @@ def main():
                     ("Demo paper: Y. Li, G. Herrera, P. Huber, JHEP 11 (2025) 022 (CC BY 4.0)",
                      22, False, "#55557a")], fade_out=True)
     rec.close()
-    print("frames", rec.frames, "seconds", rec.frames / FPS)
+    print("frames", rec.frames, "seconds", rec.frames / FPS, flush=True)
+    if win.doc:
+        win.doc.dirty = False      # the combined document is new and unsaved
     doc.dirty = False
     win.latex.stop()
     win.close()
